@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Modules\Assistant\Tools;
+
+use App\Modules\Audit\AuditLogger;
+use App\Modules\BusinessTemplate\BusinessTemplateRegistry;
+use App\Modules\BusinessTemplate\Data\TemplateField;
+use App\Modules\BusinessTemplate\Enums\FieldType;
+use App\Modules\Catalog\Actions\CreateProduct;
+use App\Modules\Catalog\Models\Product;
+use App\Modules\Vendor\Models\Vendor;
+use App\Modules\Vendor\Models\VendorMember;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Validation\ValidationException;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
+use Stringable;
+
+/**
+ * Adds a new item to the shop's menu. The category-specific details it asks
+ * for (e.g. veg or non-veg for a cloud kitchen) come from the shop's template.
+ */
+class AddMenuItem implements Tool
+{
+    public function __construct(
+        private Vendor $vendor,
+        private VendorMember $member,
+        private AuditLogger $auditLogger,
+        private CreateProduct $createProduct,
+        private BusinessTemplateRegistry $registry,
+    ) {}
+
+    public function description(): Stringable|string
+    {
+        return 'Add a new item to the menu with its name and price in rupees. Ask the member for any required detail they did not give instead of guessing.';
+    }
+
+    public function handle(Request $request): Stringable|string
+    {
+        try {
+            $validated = $request->validate([
+                'name' => ['required', 'string', 'max:255'],
+                'price_rupees' => ['required', 'numeric', 'min:1', 'max:100000'],
+                'description' => ['nullable', 'string', 'max:1000'],
+            ]);
+
+            $name = trim($validated['name']);
+
+            $alreadyOnMenu = Product::query()
+                ->where('vendor_id', $this->vendor->id)
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+                ->exists();
+
+            if ($alreadyOnMenu) {
+                return "{$name} is already on the menu. Use UpdateProductPrice or SetProductStatus to change it.";
+            }
+
+            $product = $this->createProduct->handle($this->vendor, [
+                'name' => $name,
+                'description' => $validated['description'] ?? null,
+                'price_paise' => (int) round($validated['price_rupees'] * 100),
+                'properties' => $this->templateProperties($request),
+            ]);
+        } catch (ValidationException $exception) {
+            return 'The item was not added: '.implode(' ', $exception->validator->errors()->all());
+        }
+
+        $this->auditLogger->record('product.created', $product, [
+            'price_paise' => $product->price_paise,
+            'via' => 'whatsapp_assistant',
+        ], $this->member, $this->vendor->id);
+
+        return "{$product->name} added to the menu at ₹".($product->price_paise / 100).'.';
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        $fields = [
+            'name' => $schema->string()->description('Name of the item as it should appear on the menu')->required(),
+            'price_rupees' => $schema->number()->description('Selling price in Indian rupees, e.g. 120 or 89.50')->required(),
+            'description' => $schema->string()->description('Optional short description'),
+        ];
+
+        foreach ($this->productFields() as $field) {
+            $type = match ($field->type) {
+                FieldType::Select => $schema->string()->enum($field->options),
+                FieldType::Integer, FieldType::Money => $schema->integer(),
+                FieldType::Boolean => $schema->boolean(),
+                FieldType::Text, FieldType::Time => $schema->string(),
+            };
+
+            $fields[$field->key] = $type->description($field->label)->required($field->required);
+        }
+
+        return $fields;
+    }
+
+    /**
+     * @return list<TemplateField>
+     */
+    private function productFields(): array
+    {
+        return $this->registry->forVendor($this->vendor)->productFields();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function templateProperties(Request $request): array
+    {
+        $arguments = $request->all();
+        $properties = [];
+
+        foreach ($this->productFields() as $field) {
+            if (isset($arguments[$field->key]) && $arguments[$field->key] !== '') {
+                $properties[$field->key] = $arguments[$field->key];
+            }
+        }
+
+        return $properties;
+    }
+}

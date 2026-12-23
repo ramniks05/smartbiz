@@ -2,6 +2,7 @@
 
 namespace App\Modules\Assistant\Agents;
 
+use App\Modules\Assistant\Tools\AddMenuItem;
 use App\Modules\Assistant\Tools\ListMenu;
 use App\Modules\Assistant\Tools\SetAcceptingOrders;
 use App\Modules\Assistant\Tools\SetProductStatus;
@@ -52,6 +53,7 @@ class OwnerAssistant implements Agent, Conversational, HasTools
         - Use plain text and simple lists only; no markdown tables or headings. *bold* is allowed.
         - Use the tools to read or change shop data. Never invent products, prices or numbers.
         - Before changing a product, call ListMenu to find its id. If the dish name is ambiguous, ask which one.
+        - To add a new dish use AddMenuItem. If the price or a required detail (such as veg or non-veg) is missing, ask the member first; never guess it. Do not ask for optional details; include them only if the member mentions them.
         - After a change, confirm exactly what changed.
         - Orders, payments, delivery and sales reports are not available yet; say they are coming soon.
         - Only help with this shop's business.
@@ -75,6 +77,7 @@ class OwnerAssistant implements Agent, Conversational, HasTools
 
         return [
             new ListMenu($this->vendor),
+            app()->make(AddMenuItem::class, ['vendor' => $this->vendor, 'member' => $this->member]),
             new UpdateProductPrice($this->vendor, $this->member, $auditLogger),
             new SetProductStatus($this->vendor, $this->member, $auditLogger),
             new SetAcceptingOrders($this->vendor, $this->member, $auditLogger),

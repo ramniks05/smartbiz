@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Modules\Assistant\Tools;
 
+use App\Modules\Assistant\Tools\AddMenuItem;
 use App\Modules\Assistant\Tools\ListMenu;
 use App\Modules\Assistant\Tools\SetAcceptingOrders;
 use App\Modules\Assistant\Tools\SetProductStatus;
@@ -13,6 +14,7 @@ use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Tools\Request;
 use Tests\TestCase;
 
@@ -86,6 +88,52 @@ class OwnerAssistantToolsTest extends TestCase
 
         $this->assertSame('Paneer Thali is now hidden from the menu.', (string) $result);
         $this->assertSame(ProductStatus::Draft, $product->fresh()->status);
+    }
+
+    public function test_add_menu_item_creates_an_active_product_with_template_details_and_audits_it(): void
+    {
+        $result = app()->make(AddMenuItem::class, ['vendor' => $this->vendor, 'member' => $this->owner])
+            ->handle(new Request(['name' => 'Chole Bhature', 'price_rupees' => 120, 'food_preference' => 'veg', 'spice_level' => 'medium']));
+
+        $this->assertSame('Chole Bhature added to the menu at ₹120.', (string) $result);
+        $product = Product::where('name', 'Chole Bhature')->sole();
+        $this->assertSame(12000, $product->price_paise);
+        $this->assertSame(ProductStatus::Active, $product->status);
+        $this->assertEquals(['food_preference' => 'veg', 'spice_level' => 'medium'], $product->properties);
+        $audit = AuditLog::where('action', 'product.created')->sole();
+        $this->assertTrue($audit->actor->is($this->owner));
+        $this->assertEquals(['price_paise' => 12000, 'via' => 'whatsapp_assistant'], $audit->metadata);
+    }
+
+    public function test_add_menu_item_reports_a_missing_required_template_detail_instead_of_creating(): void
+    {
+        $result = app()->make(AddMenuItem::class, ['vendor' => $this->vendor, 'member' => $this->owner])
+            ->handle(new Request(['name' => 'Chole Bhature', 'price_rupees' => 120]));
+
+        $this->assertStringStartsWith('The item was not added:', (string) $result);
+        $this->assertStringContainsString('Food Preference', (string) $result);
+        $this->assertSame(0, Product::count());
+    }
+
+    public function test_add_menu_item_does_not_duplicate_an_existing_dish(): void
+    {
+        $this->product(['name' => 'Veg Thali']);
+
+        $result = app()->make(AddMenuItem::class, ['vendor' => $this->vendor, 'member' => $this->owner])
+            ->handle(new Request(['name' => 'veg thali', 'price_rupees' => 150, 'food_preference' => 'veg']));
+
+        $this->assertSame('veg thali is already on the menu. Use UpdateProductPrice or SetProductStatus to change it.', (string) $result);
+        $this->assertSame(1, Product::count());
+    }
+
+    public function test_add_menu_item_schema_asks_for_the_shops_template_fields(): void
+    {
+        $schema = app()->make(AddMenuItem::class, ['vendor' => $this->vendor, 'member' => $this->owner])
+            ->schema(new JsonSchemaTypeFactory);
+
+        $foodPreference = $schema['food_preference']->toArray();
+        $this->assertSame(['veg', 'non_veg', 'egg', 'vegan'], $foodPreference['enum']);
+        $this->assertArrayHasKey('spice_level', $schema);
     }
 
     public function test_set_accepting_orders_pauses_new_orders(): void
