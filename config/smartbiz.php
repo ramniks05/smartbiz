@@ -24,6 +24,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Seeded Platform Admin
+    |--------------------------------------------------------------------------
+    |
+    | Credentials for the admin account created by the database seeder. The
+    | password is required in production; locally it falls back to "password".
+    |
+    */
+
+    'admin' => [
+        'email' => env('SMARTBIZ_ADMIN_EMAIL', 'admin@dcsmartbiz.test'),
+        'password' => env('SMARTBIZ_ADMIN_PASSWORD'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Business Templates
     |--------------------------------------------------------------------------
     |

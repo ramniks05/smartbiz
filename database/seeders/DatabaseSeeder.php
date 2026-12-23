@@ -5,8 +5,10 @@ namespace Database\Seeders;
 use App\Models\User;
 use App\Modules\BusinessTemplate\Actions\SyncBusinessTemplates;
 use App\Modules\Catalog\Actions\CreateProduct;
+use App\Modules\Identity\Enums\PlatformRole;
 use App\Modules\Vendor\Actions\RegisterVendor;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
@@ -17,9 +19,20 @@ class DatabaseSeeder extends Seeder
     {
         $syncBusinessTemplates->handle();
 
-        User::factory()->platformAdmin()->create([
+        $adminPassword = config('smartbiz.admin.password');
+
+        if (blank($adminPassword)) {
+            throw_if(app()->isProduction(), RuntimeException::class, 'Set SMARTBIZ_ADMIN_PASSWORD in .env before seeding production.');
+
+            $adminPassword = 'password';
+        }
+
+        User::query()->forceCreate([
             'name' => 'Platform Admin',
-            'email' => 'admin@dcsmartbiz.test',
+            'email' => config('smartbiz.admin.email'),
+            'email_verified_at' => now(),
+            'password' => $adminPassword,
+            'platform_role' => PlatformRole::SuperAdmin,
         ]);
 
         $vendor = $registerVendor->handle([
