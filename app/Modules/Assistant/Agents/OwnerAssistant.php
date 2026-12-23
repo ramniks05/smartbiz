@@ -25,7 +25,7 @@ use Stringable;
  * Every change goes through a tool scoped to the member's own shop.
  */
 #[MaxSteps(6)]
-#[Timeout(45)]
+#[Timeout(20)]
 class OwnerAssistant implements Agent, Conversational, HasTools
 {
     use Promptable;

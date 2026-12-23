@@ -16,6 +16,7 @@ use App\Modules\WhatsApp\Portal\PortalCredentialsResolver;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
+use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Throwable;
 
 /**
@@ -29,6 +30,8 @@ class ReplyToMember implements ShouldQueue
     public const FALLBACK_REPLY = 'Maaf kijiye, abhi jawab dene mein dikkat aa rahi hai. Thodi der baad dobara try karein.';
 
     private const MAX_REPLY_LENGTH = 4000;
+
+    private const AI_ATTEMPTS = 2;
 
     public int $tries = 1;
 
@@ -92,12 +95,19 @@ class ReplyToMember implements ShouldQueue
 
     private function generateReply(InboundEvent $event, VendorMember $member, ConversationHistory $conversationHistory): string
     {
+        $assistant = OwnerAssistant::make(
+            vendor: $event->vendor,
+            member: $member,
+            history: $conversationHistory->forPhone($event->vendor_id, $event->sender_phone_number, $event),
+        );
+
         try {
-            $reply = OwnerAssistant::make(
-                vendor: $event->vendor,
-                member: $member,
-                history: $conversationHistory->forPhone($event->vendor_id, $event->sender_phone_number, $event),
-            )->prompt($event->body)->text;
+            // Some hosts' connections to the AI provider intermittently stall; a fresh attempt usually succeeds at once.
+            $reply = retry(
+                self::AI_ATTEMPTS,
+                fn (): string => $assistant->prompt($event->body)->text,
+                when: fn (Throwable $exception): bool => $exception instanceof ProviderConnectionException,
+            );
         } catch (Throwable $exception) {
             report($exception);
 

@@ -16,6 +16,7 @@ use App\Modules\WhatsApp\Models\OutboundMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Prompts\AgentPrompt;
 use RuntimeException;
 use Tests\TestCase;
@@ -104,6 +105,42 @@ class ReplyToMemberTest extends TestCase
 
         ReplyToMember::dispatchSync($this->memberMessage('Hi'));
 
+        $this->assertSame(ReplyToMember::FALLBACK_REPLY, OutboundMessage::sole()->body);
+    }
+
+    public function test_retries_once_when_the_ai_provider_connection_stalls(): void
+    {
+        $this->fakePortalAccepts();
+        $attempts = 0;
+        OwnerAssistant::fake(function () use (&$attempts): string {
+            $attempts++;
+
+            if ($attempts === 1) {
+                throw ProviderConnectionException::forProvider('gemini');
+            }
+
+            return 'Menu ready hai.';
+        });
+
+        ReplyToMember::dispatchSync($this->memberMessage('Menu dikhao'));
+
+        $this->assertSame(2, $attempts);
+        $this->assertSame('Menu ready hai.', OutboundMessage::sole()->body);
+    }
+
+    public function test_sends_the_fallback_after_the_ai_provider_connection_fails_twice(): void
+    {
+        $this->fakePortalAccepts();
+        $attempts = 0;
+        OwnerAssistant::fake(function () use (&$attempts): never {
+            $attempts++;
+
+            throw ProviderConnectionException::forProvider('gemini');
+        });
+
+        ReplyToMember::dispatchSync($this->memberMessage('Menu dikhao'));
+
+        $this->assertSame(2, $attempts);
         $this->assertSame(ReplyToMember::FALLBACK_REPLY, OutboundMessage::sole()->body);
     }
 
