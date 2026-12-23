@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string('failed_reason')->nullable();
             $table->timestamps();
 
-            $table->index(['recipient_phone_number', 'created_at']);
+            $table->index(['recipient_phone_number', 'created_at'], 'wa_outbound_recipient_created_at_index');
         });
     }
 
