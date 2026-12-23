@@ -35,6 +35,13 @@ class Product extends Model
     use BelongsToVendor, HasFactory;
 
     /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'properties' => '{}',
+    ];
+
+    /**
      * @return BelongsTo<CatalogCategory, $this>
      */
     public function category(): BelongsTo

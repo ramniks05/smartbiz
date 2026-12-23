@@ -15,11 +15,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * A raw event forwarded by the portal webhook. Stored before the vendor is
  * known, so it is not tenant-scoped; `vendor_id` is filled in by routing.
+ * `message_dedupe_key` holds the WhatsApp message ID for incoming messages
+ * only, so redeliveries are rejected while status updates may repeat it.
  */
 #[Table('whatsapp_inbound_events')]
 #[Fillable([
     'event_type',
     'whatsapp_message_id',
+    'message_dedupe_key',
     'receiving_phone_number_id',
     'sender_phone_number',
     'sender_name',

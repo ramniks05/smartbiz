@@ -12,7 +12,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        DB::statement('CREATE SEQUENCE IF NOT EXISTS vendor_shop_number_seq START WITH 1001');
+        Schema::create('sequences', function (Blueprint $table) {
+            $table->string('name', 50)->primary();
+            $table->unsignedBigInteger('next_value');
+        });
+
+        DB::table('sequences')->insert(['name' => 'vendor_shop_number', 'next_value' => 1001]);
 
         Schema::create('vendors', function (Blueprint $table) {
             $table->id();
@@ -31,7 +36,7 @@ return new class extends Migration
             $table->char('currency', 3)->default('INR');
             $table->string('status', 20)->index();
             $table->boolean('is_accepting_orders')->default(true);
-            $table->jsonb('settings')->default('{}');
+            $table->jsonb('settings');
             $table->timestamp('activated_at')->nullable();
             $table->timestamps();
         });
@@ -43,7 +48,6 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('vendors');
-
-        DB::statement('DROP SEQUENCE IF EXISTS vendor_shop_number_seq');
+        Schema::dropIfExists('sequences');
     }
 };

@@ -39,6 +39,13 @@ class Vendor extends Model
     /** @use HasFactory<VendorFactory> */
     use HasFactory;
 
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'settings' => '{}',
+    ];
+
     protected static function booted(): void
     {
         static::creating(function (Vendor $vendor): void {

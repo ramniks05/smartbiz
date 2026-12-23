@@ -28,9 +28,12 @@ class PortalWebhookParser
         $metaValue = data_get($payload, 'whatsapp_webhook_payload.entry.0.changes.0.value', []);
         $isNewMessage = (bool) ($message['is_new_message'] ?? false);
 
+        $whatsAppMessageId = $this->stringOrNull($message['whatsapp_message_id'] ?? null);
+
         return [
             'event_type' => $isNewMessage ? InboundEventType::Message : InboundEventType::Status,
-            'whatsapp_message_id' => $message['whatsapp_message_id'] ?? null,
+            'whatsapp_message_id' => $whatsAppMessageId,
+            'message_dedupe_key' => $isNewMessage ? $whatsAppMessageId : null,
             'receiving_phone_number_id' => $this->stringOrNull($message['whatsapp_business_phone_number_id'] ?? data_get($metaValue, 'metadata.phone_number_id')),
             'sender_phone_number' => $this->senderPhone($payload['contact']['phone_number'] ?? null),
             'sender_name' => $this->senderName($payload['contact'] ?? []),

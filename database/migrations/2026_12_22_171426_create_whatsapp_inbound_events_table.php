@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -15,7 +14,8 @@ return new class extends Migration
         Schema::create('whatsapp_inbound_events', function (Blueprint $table) {
             $table->id();
             $table->string('event_type', 20);
-            $table->string('whatsapp_message_id')->nullable();
+            $table->string('whatsapp_message_id')->nullable()->index();
+            $table->string('message_dedupe_key')->nullable()->unique();
             $table->string('receiving_phone_number_id', 64)->nullable();
             $table->string('sender_phone_number', 20)->nullable();
             $table->string('sender_name')->nullable();
@@ -36,8 +36,6 @@ return new class extends Migration
             $table->index(['sender_phone_number', 'created_at']);
             $table->index(['vendor_id', 'created_at']);
         });
-
-        DB::statement("CREATE UNIQUE INDEX whatsapp_inbound_events_message_id_unique ON whatsapp_inbound_events (whatsapp_message_id) WHERE event_type = 'message'");
     }
 
     /**

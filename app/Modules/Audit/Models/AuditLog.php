@@ -15,6 +15,13 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 class AuditLog extends Model
 {
     /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'metadata' => '{}',
+    ];
+
+    /**
      * @return MorphTo<Model, $this>
      */
     public function actor(): MorphTo

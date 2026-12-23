@@ -2,7 +2,6 @@
 
 namespace App\Modules\WhatsApp\Actions;
 
-use App\Modules\WhatsApp\Enums\InboundEventType;
 use App\Modules\WhatsApp\Jobs\ProcessInboundEvent;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Portal\PortalWebhookParser;
@@ -26,11 +25,8 @@ class RecordInboundEvent
             return null;
         }
 
-        $event = $attributes['event_type'] === InboundEventType::Message && $attributes['whatsapp_message_id'] !== null
-            ? InboundEvent::createOrFirst(
-                ['event_type' => InboundEventType::Message, 'whatsapp_message_id' => $attributes['whatsapp_message_id']],
-                $attributes,
-            )
+        $event = $attributes['message_dedupe_key'] !== null
+            ? InboundEvent::createOrFirst(['message_dedupe_key' => $attributes['message_dedupe_key']], $attributes)
             : InboundEvent::create($attributes);
 
         if ($event->wasRecentlyCreated) {

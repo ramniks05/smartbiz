@@ -17,7 +17,7 @@ return new class extends Migration
             $table->nullableMorphs('actor');
             $table->string('action', 100);
             $table->nullableMorphs('subject');
-            $table->jsonb('metadata')->default('{}');
+            $table->jsonb('metadata');
             $table->string('ip_address', 45)->nullable();
             $table->timestamp('created_at')->useCurrent();
 

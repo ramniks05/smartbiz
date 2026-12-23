@@ -19,7 +19,7 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->unsignedInteger('price_paise');
             $table->string('status', 20);
-            $table->jsonb('properties')->default('{}');
+            $table->jsonb('properties');
             $table->string('image_path')->nullable();
             $table->unsignedInteger('sort_order')->default(0);
             $table->timestamps();

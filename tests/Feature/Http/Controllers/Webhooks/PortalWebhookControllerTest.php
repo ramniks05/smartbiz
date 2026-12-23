@@ -29,6 +29,7 @@ class PortalWebhookControllerTest extends TestCase
 
         config([
             'smartbiz.portal.webhook_secret' => self::SECRET,
+            'smartbiz.portal.webhook_relay_url' => null,
             'smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID,
         ]);
     }
