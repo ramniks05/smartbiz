@@ -1,0 +1,55 @@
+<?php
+
+namespace Tests\Feature\Modules\Ordering\Jobs;
+
+use App\Modules\Ordering\Jobs\NotifyOrderPlaced;
+use App\Modules\Ordering\Models\Customer;
+use App\Modules\Ordering\Models\Order;
+use App\Modules\Tenancy\TenantContext;
+use App\Modules\Vendor\Enums\VendorMemberRole;
+use App\Modules\Vendor\Models\Vendor;
+use App\Modules\Vendor\Models\VendorChannel;
+use App\Modules\Vendor\Models\VendorMember;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class NotifyOrderPlacedTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_confirms_to_the_customer_and_alerts_owner_and_staff_but_not_delivery(): void
+    {
+        config([
+            'smartbiz.portal.base_url' => 'https://portal.test/api',
+            'smartbiz.portal.vendor_uid' => 'central-uid',
+            'smartbiz.portal.api_token' => 'central-token',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake(['portal.test/*' => fn () => Http::response(['result' => 'success', 'data' => ['wamid' => 'wamid.'.fake()->uuid(), 'status' => 'accepted']])]);
+
+        $vendor = Vendor::factory()->create(['business_name' => 'Neekita Cloud Kitchen']);
+        VendorChannel::factory()->for($vendor)->create();
+        VendorMember::factory()->for($vendor)->owner()->create(['phone_number' => '918851613806']);
+        VendorMember::factory()->for($vendor)->create(['phone_number' => '919000000001', 'role' => VendorMemberRole::Staff, 'verified_at' => now()]);
+        VendorMember::factory()->for($vendor)->create(['phone_number' => '919000000002', 'role' => VendorMemberRole::Delivery, 'verified_at' => now()]);
+
+        $customer = Customer::factory()->for($vendor)->create(['phone_number' => '917903152429']);
+        $order = Order::factory()->for($customer)->create(['order_number' => 3, 'customer_name' => 'Ramnik', 'subtotal_paise' => 24000, 'total_paise' => 24000]);
+        app(TenantContext::class)->run($vendor, fn () => $order->items()->create([
+            'name' => 'Veg Thali', 'unit_price_paise' => 12000, 'quantity' => 2, 'line_total_paise' => 24000,
+        ]));
+
+        NotifyOrderPlaced::dispatchSync($order);
+
+        Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '917903152429'
+            && str_contains($request['message_body'], 'Order #3 mil gaya')
+            && str_contains($request['message_body'], '2 x Veg Thali = ₹240'));
+        Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '918851613806'
+            && str_contains($request['message_body'], 'Naya order #3')
+            && str_contains($request['message_body'], 'accept 3'));
+        Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '919000000001');
+        Http::assertNotSent(fn (Request $request): bool => $request['phone_number'] === '919000000002');
+    }
+}

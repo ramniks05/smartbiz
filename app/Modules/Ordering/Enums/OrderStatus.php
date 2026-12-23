@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Modules\Ordering\Enums;
+
+enum OrderStatus: string
+{
+    case Placed = 'placed';
+    case Accepted = 'accepted';
+    case Rejected = 'rejected';
+    case Ready = 'ready';
+    case OutForDelivery = 'out_for_delivery';
+    case Completed = 'completed';
+    case Cancelled = 'cancelled';
+
+    /**
+     * @return list<self>
+     */
+    public static function open(): array
+    {
+        return [self::Placed, self::Accepted, self::Ready, self::OutForDelivery];
+    }
+
+    /**
+     * @return list<self>
+     */
+    public function nextStatuses(): array
+    {
+        return match ($this) {
+            self::Placed => [self::Accepted, self::Rejected, self::Cancelled],
+            self::Accepted => [self::Ready, self::OutForDelivery, self::Completed, self::Cancelled],
+            self::Ready => [self::OutForDelivery, self::Completed, self::Cancelled],
+            self::OutForDelivery => [self::Completed, self::Cancelled],
+            self::Rejected, self::Completed, self::Cancelled => [],
+        };
+    }
+
+    public function canMoveTo(self $status): bool
+    {
+        return in_array($status, $this->nextStatuses(), true);
+    }
+}

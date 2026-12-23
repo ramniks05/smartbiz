@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Modules\Ordering\Services;
+
+use App\Modules\Ordering\Enums\Fulfilment;
+use App\Modules\Ordering\Enums\OrderStatus;
+use App\Modules\Ordering\Models\Order;
+use App\Modules\Ordering\Models\OrderItem;
+use App\Modules\Shared\Support\Money;
+use App\Modules\Vendor\Models\Vendor;
+
+/**
+ * The WhatsApp texts customers and shop owners receive about orders.
+ */
+class OrderMessages
+{
+    public function placedForCustomer(Order $order, Vendor $vendor): string
+    {
+        return implode("\n", [
+            "✅ *Order #{$order->order_number} mil gaya!*",
+            '',
+            $this->itemLines($order),
+            ...$this->totalLines($order),
+            '',
+            $this->fulfilmentLine($order),
+            'Payment: Cash on Delivery',
+            '',
+            "{$vendor->business_name} jaldi hi aapka order confirm karega. 🙏",
+        ]);
+    }
+
+    public function placedForOwner(Order $order): string
+    {
+        return implode("\n", [
+            "🛎️ *Naya order #{$order->order_number}*",
+            "Customer: {$order->customer_name} (+{$order->customer_phone_number})",
+            '',
+            $this->itemLines($order),
+            ...$this->totalLines($order),
+            '',
+            $this->fulfilmentLine($order),
+            ...($order->notes !== null ? ["Note: {$order->notes}"] : []),
+            'Payment: Cash on Delivery',
+            '',
+            "Confirm karne ke liye likhiye: *accept {$order->order_number}*",
+            "Mana karne ke liye: *reject {$order->order_number}*",
+        ]);
+    }
+
+    public function statusForCustomer(Order $order, Vendor $vendor, ?string $reason = null): string
+    {
+        $number = "#{$order->order_number}";
+
+        $message = match ($order->status) {
+            OrderStatus::Accepted => "👨‍🍳 Aapka order {$number} confirm ho gaya hai! {$vendor->business_name} ise taiyaar kar raha hai.",
+            OrderStatus::Rejected => "😔 Maaf kijiye, {$vendor->business_name} abhi aapka order {$number} nahi le sakta.",
+            OrderStatus::Ready => $order->fulfilment === Fulfilment::Pickup
+                ? "🎉 Aapka order {$number} taiyaar hai! Aap pickup kar sakte hain. Payment: ".Money::format($order->total_paise).' cash.'
+                : "🎉 Aapka order {$number} taiyaar hai aur jaldi nikalne wala hai.",
+            OrderStatus::OutForDelivery => "🛵 Aapka order {$number} delivery ke liye nikal chuka hai. Payment: ".Money::format($order->total_paise).' cash.',
+            OrderStatus::Completed => "🙏 Order {$number} poora hua. {$vendor->business_name} se order karne ke liye shukriya!",
+            OrderStatus::Cancelled => "❌ Aapka order {$number} cancel kar diya gaya hai.",
+            OrderStatus::Placed => "Aapka order {$number} mil gaya hai.",
+        };
+
+        return filled($reason) ? "{$message}\nKaaran: {$reason}" : $message;
+    }
+
+    private function itemLines(Order $order): string
+    {
+        return $order->items
+            ->map(fn (OrderItem $item): string => "{$item->quantity} x {$item->name} = ".Money::format($item->line_total_paise))
+            ->implode("\n");
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function totalLines(Order $order): array
+    {
+        $lines = [];
+
+        if ($order->delivery_fee_paise > 0) {
+            $lines[] = 'Delivery: '.Money::format($order->delivery_fee_paise);
+        }
+
+        $lines[] = '*Total: '.Money::format($order->total_paise).'*';
+
+        return $lines;
+    }
+
+    private function fulfilmentLine(Order $order): string
+    {
+        return $order->fulfilment === Fulfilment::Delivery
+            ? "Delivery: {$order->delivery_address}"
+            : 'Pickup: dukaan se';
+    }
+}

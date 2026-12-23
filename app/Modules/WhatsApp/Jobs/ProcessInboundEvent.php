@@ -3,6 +3,7 @@
 namespace App\Modules\WhatsApp\Jobs;
 
 use App\Modules\Assistant\Jobs\ReplyToMember;
+use App\Modules\Ordering\Jobs\WelcomeCustomer;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Models\InboundEvent;
@@ -39,8 +40,16 @@ class ProcessInboundEvent implements ShouldQueue
             'processed_at' => now(),
         ]);
 
-        if ($route->outcome === RoutingOutcome::Routed && $route->senderRole === SenderRole::Member && $this->event->body !== null) {
+        if ($route->outcome !== RoutingOutcome::Routed) {
+            return;
+        }
+
+        if ($route->senderRole === SenderRole::Member && $this->event->body !== null) {
             ReplyToMember::dispatch($this->event);
+        }
+
+        if ($route->senderRole === SenderRole::Customer) {
+            WelcomeCustomer::dispatch($this->event);
         }
     }
 }

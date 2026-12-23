@@ -3,6 +3,7 @@
 namespace Tests\Feature\Modules\WhatsApp\Jobs;
 
 use App\Modules\Assistant\Jobs\ReplyToMember;
+use App\Modules\Ordering\Jobs\WelcomeCustomer;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorChannel;
 use App\Modules\Vendor\Models\VendorMember;
@@ -30,7 +31,7 @@ class ProcessInboundEventTest extends TestCase
         parent::setUp();
 
         config(['smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID]);
-        Queue::fake([ReplyToMember::class]);
+        Queue::fake([ReplyToMember::class, WelcomeCustomer::class]);
 
         $this->vendor = Vendor::factory()->create();
         VendorChannel::factory()->for($this->vendor)->create();
@@ -62,11 +63,21 @@ class ProcessInboundEventTest extends TestCase
         Queue::assertPushed(ReplyToMember::class, fn (ReplyToMember $job): bool => $job->event->is($event));
     }
 
-    public function test_does_not_queue_an_assistant_reply_for_a_customer(): void
+    public function test_welcomes_a_customer_instead_of_queuing_an_assistant_reply(): void
     {
-        ProcessInboundEvent::dispatchSync($this->message('Hi '.$this->vendor->shop_code));
+        $event = $this->message('Hi '.$this->vendor->shop_code);
+
+        ProcessInboundEvent::dispatchSync($event);
 
         Queue::assertNotPushed(ReplyToMember::class);
+        Queue::assertPushed(WelcomeCustomer::class, fn (WelcomeCustomer $job): bool => $job->event->is($event));
+    }
+
+    public function test_does_not_answer_a_stranger_who_names_no_shop(): void
+    {
+        ProcessInboundEvent::dispatchSync($this->message('Website banwani hai'));
+
+        Queue::assertNothingPushed();
     }
 
     public function test_does_not_queue_an_assistant_reply_for_a_member_message_without_text(): void

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Modules\WhatsApp\Services;
 
+use App\Modules\Ordering\Models\Customer;
 use App\Modules\Vendor\Enums\ChannelType;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorChannel;
@@ -124,6 +125,26 @@ class InboundMessageRouterTest extends TestCase
 
         $this->assertSame(RoutingOutcome::NeedsShopSelection, $route->outcome);
         $this->assertSame(SenderRole::Customer, $route->senderRole);
+    }
+
+    public function test_central_number_keeps_a_recent_customer_with_their_shop_without_a_code(): void
+    {
+        $vendor = $this->centralVendor();
+        Customer::factory()->for($vendor)->create(['phone_number' => self::SENDER, 'last_message_at' => now()->subDays(2)]);
+
+        $route = $this->route($this->message(self::CENTRAL_NUMBER_ID, 'Order kab aayega?'));
+
+        $this->assertSame(RoutingOutcome::Routed, $route->outcome);
+        $this->assertSame(SenderRole::Customer, $route->senderRole);
+        $this->assertTrue($route->vendor->is($vendor));
+    }
+
+    public function test_central_number_forgets_a_customer_who_has_not_written_for_a_week(): void
+    {
+        $vendor = $this->centralVendor();
+        Customer::factory()->for($vendor)->create(['phone_number' => self::SENDER, 'last_message_at' => now()->subDays(8)]);
+
+        $this->assertSame(RoutingOutcome::NeedsShopSelection, $this->route($this->message(self::CENTRAL_NUMBER_ID, 'Hi'))->outcome);
     }
 
     public function test_message_to_an_unknown_number_is_not_routed(): void

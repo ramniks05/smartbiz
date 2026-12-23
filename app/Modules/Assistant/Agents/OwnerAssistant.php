@@ -4,8 +4,10 @@ namespace App\Modules\Assistant\Agents;
 
 use App\Modules\Assistant\Tools\AddMenuItem;
 use App\Modules\Assistant\Tools\ListMenu;
+use App\Modules\Assistant\Tools\ListOrders;
 use App\Modules\Assistant\Tools\SetAcceptingOrders;
 use App\Modules\Assistant\Tools\SetProductStatus;
+use App\Modules\Assistant\Tools\UpdateOrderStatus;
 use App\Modules\Assistant\Tools\UpdateProductPrice;
 use App\Modules\Audit\AuditLogger;
 use App\Modules\Vendor\Models\Vendor;
@@ -55,7 +57,9 @@ class OwnerAssistant implements Agent, Conversational, HasTools
         - Before changing a product, call ListMenu to find its id. If the dish name is ambiguous, ask which one.
         - To add a new dish use AddMenuItem. If the price or a required detail (such as veg or non-veg) is missing, ask the member first; never guess it. Do not ask for optional details; include them only if the member mentions them.
         - After a change, confirm exactly what changed.
-        - Orders, payments, delivery and sales reports are not available yet; say they are coming soon.
+        - Customers order from the shop's order page and pay cash on delivery or at pickup. New orders arrive in this chat as "Naya order #N".
+        - When the member says things like "accept 12", "reject 12 item khatam", "12 ready" or "12 deliver ho gaya", call UpdateOrderStatus. If they just say "accept" without a number, use the most recent new order from this chat; if unsure, call ListOrders and ask.
+        - Online payments and sales reports are not available yet; say they are coming soon.
         - Only help with this shop's business.
         PROMPT;
     }
@@ -81,6 +85,8 @@ class OwnerAssistant implements Agent, Conversational, HasTools
             new UpdateProductPrice($this->vendor, $this->member, $auditLogger),
             new SetProductStatus($this->vendor, $this->member, $auditLogger),
             new SetAcceptingOrders($this->vendor, $this->member, $auditLogger),
+            new ListOrders($this->vendor),
+            app()->make(UpdateOrderStatus::class, ['vendor' => $this->vendor, 'member' => $this->member]),
         ];
     }
 }

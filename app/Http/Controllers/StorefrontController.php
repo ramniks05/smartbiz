@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\PlaceOrderRequest;
+use App\Modules\Catalog\Enums\ProductStatus;
+use App\Modules\Catalog\Models\Product;
+use App\Modules\Ordering\Actions\PlaceOrder;
+use App\Modules\Ordering\Enums\Fulfilment;
+use App\Modules\Ordering\Models\Customer;
+use App\Modules\Ordering\Models\Order;
+use App\Modules\Ordering\Services\ShopOrderSettings;
+use App\Modules\Ordering\Services\StorefrontLink;
+use App\Modules\Tenancy\TenantContext;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+
+/**
+ * The order page a customer opens from the shop's WhatsApp link.
+ */
+class StorefrontController extends Controller
+{
+    public function __construct(private TenantContext $tenantContext) {}
+
+    public function show(Customer $customer, StorefrontLink $storefrontLink): View
+    {
+        $vendor = $customer->vendor;
+
+        $products = $this->tenantContext->run($vendor, fn () => Product::query()
+            ->where('status', ProductStatus::Active)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get());
+
+        $settings = new ShopOrderSettings($vendor);
+
+        return view('storefront.show', [
+            'vendor' => $vendor,
+            'customer' => $customer,
+            'products' => $products,
+            'fulfilmentOptions' => $settings->fulfilmentOptions(),
+            'deliveryFeePaise' => $settings->deliveryFeePaise(),
+            'minimumOrderPaise' => $settings->minimumOrderPaise(),
+            'pickupInstructions' => $settings->pickupInstructions(),
+            'placeOrderUrl' => $storefrontLink->placeOrder($customer),
+        ]);
+    }
+
+    public function store(PlaceOrderRequest $request, Customer $customer, PlaceOrder $placeOrder, StorefrontLink $storefrontLink): RedirectResponse
+    {
+        $order = $placeOrder->handle($customer, [
+            'quantities' => $request->selectedQuantities(),
+            'fulfilment' => Fulfilment::from($request->validated('fulfilment')),
+            'customer_name' => $request->validated('customer_name'),
+            'delivery_address' => $request->validated('delivery_address'),
+            'notes' => $request->validated('notes'),
+        ]);
+
+        return redirect()->to($storefrontLink->confirmation($order));
+    }
+
+    public function confirmation(Order $order): View
+    {
+        return view('storefront.confirmation', [
+            'order' => $order->load('items'),
+            'vendor' => $order->vendor,
+        ]);
+    }
+}

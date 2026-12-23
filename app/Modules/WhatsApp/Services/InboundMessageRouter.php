@@ -2,7 +2,10 @@
 
 namespace App\Modules\WhatsApp\Services;
 
+use App\Modules\Ordering\Models\Customer;
+use App\Modules\Tenancy\VendorScope;
 use App\Modules\Vendor\Enums\ChannelType;
+use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
 use App\Modules\Vendor\Services\InboundVendorResolver;
 use App\Modules\Vendor\Services\VendorMemberDirectory;
@@ -11,6 +14,7 @@ use App\Modules\WhatsApp\Enums\InboundEventType;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Models\InboundEvent;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -20,6 +24,8 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class InboundMessageRouter
 {
+    private const RECENT_CUSTOMER_DAYS = 7;
+
     public function __construct(
         private InboundVendorResolver $vendorResolver,
         private VendorMemberDirectory $memberDirectory,
@@ -58,10 +64,34 @@ class InboundMessageRouter
             return new InboundRoute(RoutingOutcome::Routed, ChannelType::Central, SenderRole::Member, $memberships->first()->vendor);
         }
 
+        $recentShop = $memberships->isEmpty() && $event->sender_phone_number !== null
+            ? $this->recentShopOfCustomer($event->sender_phone_number)
+            : null;
+
+        if ($recentShop !== null) {
+            return new InboundRoute(RoutingOutcome::Routed, ChannelType::Central, SenderRole::Customer, $recentShop);
+        }
+
         return new InboundRoute(
             RoutingOutcome::NeedsShopSelection,
             ChannelType::Central,
             $memberships->isEmpty() ? SenderRole::Customer : SenderRole::Member,
         );
+    }
+
+    /**
+     * A customer who wrote to a shop recently keeps talking to it without
+     * repeating the shop code.
+     */
+    private function recentShopOfCustomer(string $phoneNumber): ?Vendor
+    {
+        return Customer::withoutGlobalScope(VendorScope::class)
+            ->with('vendor')
+            ->where('phone_number', $phoneNumber)
+            ->where('last_message_at', '>=', now()->subDays(self::RECENT_CUSTOMER_DAYS))
+            ->whereHas('vendor', fn (Builder $query) => $query->active())
+            ->latest('last_message_at')
+            ->first()
+            ?->vendor;
     }
 }
