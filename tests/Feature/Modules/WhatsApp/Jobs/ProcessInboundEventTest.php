@@ -1,0 +1,80 @@
+<?php
+
+namespace Tests\Feature\Modules\WhatsApp\Jobs;
+
+use App\Modules\Assistant\Jobs\ReplyToMember;
+use App\Modules\Vendor\Models\Vendor;
+use App\Modules\Vendor\Models\VendorChannel;
+use App\Modules\Vendor\Models\VendorMember;
+use App\Modules\WhatsApp\Enums\InboundEventType;
+use App\Modules\WhatsApp\Enums\RoutingOutcome;
+use App\Modules\WhatsApp\Enums\SenderRole;
+use App\Modules\WhatsApp\Jobs\ProcessInboundEvent;
+use App\Modules\WhatsApp\Models\InboundEvent;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class ProcessInboundEventTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const CENTRAL_NUMBER_ID = '100000000000001';
+
+    private const SENDER = '917903152429';
+
+    private Vendor $vendor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID]);
+        Queue::fake([ReplyToMember::class]);
+
+        $this->vendor = Vendor::factory()->create();
+        VendorChannel::factory()->for($this->vendor)->create();
+    }
+
+    private function message(?string $body = 'Aaj ka menu dikhao'): InboundEvent
+    {
+        return InboundEvent::create([
+            'event_type' => InboundEventType::Message,
+            'whatsapp_message_id' => 'wamid.'.fake()->uuid(),
+            'receiving_phone_number_id' => self::CENTRAL_NUMBER_ID,
+            'sender_phone_number' => self::SENDER,
+            'body' => $body,
+            'payload' => [],
+        ]);
+    }
+
+    public function test_routes_a_member_message_and_queues_an_assistant_reply(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $event = $this->message();
+
+        ProcessInboundEvent::dispatchSync($event);
+
+        $event->refresh();
+        $this->assertSame(RoutingOutcome::Routed, $event->routing_outcome);
+        $this->assertSame(SenderRole::Member, $event->sender_role);
+        $this->assertSame($this->vendor->id, $event->vendor_id);
+        Queue::assertPushed(ReplyToMember::class, fn (ReplyToMember $job): bool => $job->event->is($event));
+    }
+
+    public function test_does_not_queue_an_assistant_reply_for_a_customer(): void
+    {
+        ProcessInboundEvent::dispatchSync($this->message('Hi '.$this->vendor->shop_code));
+
+        Queue::assertNotPushed(ReplyToMember::class);
+    }
+
+    public function test_does_not_queue_an_assistant_reply_for_a_member_message_without_text(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+
+        ProcessInboundEvent::dispatchSync($this->message(null));
+
+        Queue::assertNotPushed(ReplyToMember::class);
+    }
+}
