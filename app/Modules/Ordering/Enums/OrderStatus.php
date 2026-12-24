@@ -21,6 +21,16 @@ enum OrderStatus: string
     }
 
     /**
+     * Orders that never became a sale.
+     *
+     * @return list<self>
+     */
+    public static function unsold(): array
+    {
+        return [self::Rejected, self::Cancelled];
+    }
+
+    /**
      * @return list<self>
      */
     public function nextStatuses(): array

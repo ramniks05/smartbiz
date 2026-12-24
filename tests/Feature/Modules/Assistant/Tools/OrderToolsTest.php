@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Modules\Assistant\Tools;
 
+use App\Modules\Assistant\Agents\OwnerAssistant;
+use App\Modules\Assistant\Tools\GetSalesReport;
 use App\Modules\Assistant\Tools\ListOrders;
 use App\Modules\Assistant\Tools\UpdateOrderStatus;
 use App\Modules\Audit\Models\AuditLog;
@@ -11,8 +13,10 @@ use App\Modules\Ordering\Jobs\NotifyOrderStatusChanged;
 use App\Modules\Ordering\Models\Customer;
 use App\Modules\Ordering\Models\Order;
 use App\Modules\Tenancy\TenantContext;
+use App\Modules\Vendor\Enums\VendorMemberRole;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Tools\Request;
@@ -91,6 +95,40 @@ class OrderToolsTest extends TestCase
         $result = $this->updateOrderStatus(['order_number' => 9, 'status' => 'accepted']);
 
         $this->assertSame('No order #9 exists in this shop.', $result);
+    }
+
+    public function test_sales_report_covers_a_custom_range_of_whole_days(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-23 14:00', 'Asia/Kolkata'));
+        $this->vendor->update(['timezone' => 'Asia/Kolkata']);
+        $this->order(['placed_at' => CarbonImmutable::parse('2026-12-01 09:00', 'Asia/Kolkata')->utc(), 'status' => OrderStatus::Completed]);
+        $this->order(['placed_at' => CarbonImmutable::parse('2026-12-15 22:00', 'Asia/Kolkata')->utc(), 'status' => OrderStatus::Completed]);
+        $this->order(['placed_at' => CarbonImmutable::parse('2026-12-16 08:00', 'Asia/Kolkata')->utc(), 'status' => OrderStatus::Completed]);
+
+        $report = json_decode((string) app()->make(GetSalesReport::class, ['vendor' => $this->vendor])
+            ->handle(new Request(['period' => 'custom', 'from_date' => '2026-12-01', 'to_date' => '2026-12-15'])), true);
+
+        $this->assertSame('01 Dec - 15 Dec 2026', $report['dates']);
+        $this->assertSame(2, $report['orders']['received']);
+        $this->assertSame('₹400', $report['sales']);
+    }
+
+    public function test_sales_report_explains_invalid_dates(): void
+    {
+        $result = (string) app()->make(GetSalesReport::class, ['vendor' => $this->vendor])
+            ->handle(new Request(['period' => 'custom', 'from_date' => '2026-12-15', 'to_date' => '2026-12-01']));
+
+        $this->assertStringStartsWith('The report could not be made:', $result);
+    }
+
+    public function test_only_the_owner_gets_the_sales_report_tool(): void
+    {
+        $staff = VendorMember::factory()->for($this->vendor)->create(['role' => VendorMemberRole::Staff]);
+        $hasSalesTool = fn (VendorMember $member): bool => collect((new OwnerAssistant($this->vendor, $member))->tools())
+            ->contains(fn (object $tool): bool => $tool instanceof GetSalesReport);
+
+        $this->assertTrue($hasSalesTool($this->owner));
+        $this->assertFalse($hasSalesTool($staff));
     }
 
     public function test_list_orders_returns_open_orders_by_default(): void

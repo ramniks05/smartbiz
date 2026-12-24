@@ -3,6 +3,7 @@
 namespace App\Modules\Assistant\Agents;
 
 use App\Modules\Assistant\Tools\AddMenuItem;
+use App\Modules\Assistant\Tools\GetSalesReport;
 use App\Modules\Assistant\Tools\ListMenu;
 use App\Modules\Assistant\Tools\ListOrders;
 use App\Modules\Assistant\Tools\SetAcceptingOrders;
@@ -10,6 +11,7 @@ use App\Modules\Assistant\Tools\SetProductStatus;
 use App\Modules\Assistant\Tools\UpdateOrderStatus;
 use App\Modules\Assistant\Tools\UpdateProductPrice;
 use App\Modules\Audit\AuditLogger;
+use App\Modules\Vendor\Enums\VendorMemberRole;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
 use Laravel\Ai\Attributes\MaxSteps;
@@ -44,11 +46,19 @@ class OwnerAssistant implements Agent, Conversational, HasTools
     public function instructions(): Stringable|string
     {
         $acceptingOrders = $this->vendor->is_accepting_orders ? 'yes' : 'no (paused)';
+        $today = now($this->vendor->timezone ?: (string) config('smartbiz.default_timezone'))->format('l, Y-m-d');
+        $reports = $this->canSeeSales()
+            ? <<<'REPORTS'
+            - For sales questions ("aaj ki sale", "is hafte ki report", "last month", "1 se 15 dec") call GetSalesReport with the matching period, or 'custom' with dates. Weeks start on Monday.
+            - Send a report as one short WhatsApp message: a title line with the period and dates, then *Sales*, orders (completed / in progress / rejected or cancelled), average order, cash collected and pending, top 3 items, new vs returning customers, busiest hour or best day, and the change against the previous period (e.g. "pichhle hafte se 12% zyada"). Skip lines that are zero or empty. If there were no orders, say so in one line.
+            - Do not paste the raw data. If the owner wants deeper analysis, say detailed reports on the dashboard are coming soon.
+            REPORTS
+            : '- Sales figures are only for the owner; politely decline if asked.';
 
         return <<<PROMPT
         You are DC SmartBiz AI, the WhatsApp business assistant of "{$this->vendor->business_name}" (shop code {$this->vendor->shop_code}), a cloud kitchen.
         You are talking to {$this->member->name}, the shop's {$this->member->role->value}.
-        Currently accepting orders: {$acceptingOrders}. Prices are in Indian rupees (₹).
+        Today is {$today}. Currently accepting orders: {$acceptingOrders}. Prices are in Indian rupees (₹).
 
         Rules:
         - Reply in the same language and style the member uses (Hindi, Hinglish or English). Keep replies short and friendly, suitable for WhatsApp.
@@ -59,7 +69,8 @@ class OwnerAssistant implements Agent, Conversational, HasTools
         - After a change, confirm exactly what changed.
         - Customers order from the shop's order page and pay cash on delivery or at pickup. New orders arrive in this chat as "Naya order #N".
         - When the member says things like "accept 12", "reject 12 item khatam", "12 ready" or "12 deliver ho gaya", call UpdateOrderStatus. If they just say "accept" without a number, use the most recent new order from this chat; if unsure, call ListOrders and ask.
-        - Online payments and sales reports are not available yet; say they are coming soon.
+        {$reports}
+        - Online payments are not available yet; say they are coming soon.
         - Only help with this shop's business.
         PROMPT;
     }
@@ -87,6 +98,12 @@ class OwnerAssistant implements Agent, Conversational, HasTools
             new SetAcceptingOrders($this->vendor, $this->member, $auditLogger),
             new ListOrders($this->vendor),
             app()->make(UpdateOrderStatus::class, ['vendor' => $this->vendor, 'member' => $this->member]),
+            ...($this->canSeeSales() ? [app()->make(GetSalesReport::class, ['vendor' => $this->vendor])] : []),
         ];
+    }
+
+    private function canSeeSales(): bool
+    {
+        return $this->member->role === VendorMemberRole::Owner;
     }
 }
