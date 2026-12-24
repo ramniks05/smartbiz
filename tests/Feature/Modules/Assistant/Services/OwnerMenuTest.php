@@ -54,6 +54,7 @@ class OwnerMenuTest extends TestCase
         $this->assertSame('Aaj ki sales report do.', $menu->promptFor('owner:sales_today', null));
         $this->assertSame('Aaj ki sales report do.', $menu->promptFor(null, '📊 Aaj ki sale'));
         $this->assertNull($menu->promptFor(null, 'Paneer ka daam 200 karo'));
+        $this->assertSame(OwnerMenu::PENDING, $menu->rowFor(null, 'Orders dikhao'));
     }
 
     public function test_recognises_greetings(): void

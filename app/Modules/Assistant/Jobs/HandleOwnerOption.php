@@ -6,6 +6,10 @@ use App\Modules\Assistant\Services\OwnerMenu;
 use App\Modules\Audit\AuditLogger;
 use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Ordering\Enums\OrderStatus;
+use App\Modules\Ordering\Models\Order;
+use App\Modules\Ordering\Services\OrderButtons;
+use App\Modules\Ordering\Services\OrderMessages;
 use App\Modules\Shared\Support\Money;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
@@ -30,11 +34,13 @@ class HandleOwnerOption implements ShouldQueue
 
     private const MAX_LIST_ROWS = 10;
 
+    private const MAX_PENDING_ORDERS = 5;
+
     public int $tries = 1;
 
     public function __construct(public InboundEvent $event, public string $option) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, AuditLogger $auditLogger): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, AuditLogger $auditLogger, OrderButtons $orderButtons, OrderMessages $orderMessages): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -43,7 +49,7 @@ class HandleOwnerOption implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $auditLogger): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $auditLogger, $orderButtons, $orderMessages): void {
             $member = VendorMember::query()->handlesOrders()->where('phone_number', $event->sender_phone_number)->first();
 
             if ($member === null) {
@@ -52,6 +58,12 @@ class HandleOwnerOption implements ShouldQueue
 
             if ($this->option === OwnerMenu::SHARE) {
                 $this->sendShopLink($vendor, $messenger);
+
+                return;
+            }
+
+            if ($this->option === OwnerMenu::PENDING) {
+                $this->sendPendingOrders($vendor, $messenger, $orderButtons, $orderMessages);
 
                 return;
             }
@@ -115,6 +127,33 @@ class HandleOwnerOption implements ShouldQueue
             buttonText: '🍽️ Items',
             sections: ['Menu' => $rows],
         ), $this->event);
+    }
+
+    /**
+     * Orders still waiting for Accept / Reject, oldest first, each with its buttons.
+     */
+    private function sendPendingOrders(Vendor $vendor, VendorMessenger $messenger, OrderButtons $orderButtons, OrderMessages $orderMessages): void
+    {
+        $orders = Order::query()
+            ->with('items')
+            ->where('status', OrderStatus::Placed)
+            ->oldest('placed_at')
+            ->limit(self::MAX_PENDING_ORDERS)
+            ->get();
+
+        if ($orders->isEmpty()) {
+            $messenger->sendText($vendor, $this->event->sender_phone_number, "✅ Koi naya order pending nahi hai.\nChalu orders dekhne ke liye *hi* bhejiye aur Options se chuniye.", $this->event);
+
+            return;
+        }
+
+        foreach ($orders as $order) {
+            $alert = $orderButtons->forOwner($order, $orderMessages->placedForOwner($order));
+
+            if ($alert !== null) {
+                $messenger->sendInteractive($vendor, $this->event->sender_phone_number, $alert, $this->event);
+            }
+        }
     }
 
     private function sendShopLink(Vendor $vendor, VendorMessenger $messenger): void

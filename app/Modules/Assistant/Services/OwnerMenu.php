@@ -18,6 +18,13 @@ class OwnerMenu
 
     public const SHARE = 'owner:share';
 
+    public const PENDING = 'owner:pending';
+
+    /**
+     * The quick reply button of the new order template.
+     */
+    private const PENDING_ORDERS_TEXT = 'orders dikhao';
+
     private const GREETINGS = ['hi', 'hii', 'hello', 'helo', 'hey', 'namaste', 'namaskar', 'help', 'options', 'option', 'start', 'shuru'];
 
     /**
@@ -69,6 +76,10 @@ class OwnerMenu
      */
     public function rowFor(?string $replyId, ?string $text): ?string
     {
+        if (mb_strtolower(trim((string) $text)) === self::PENDING_ORDERS_TEXT) {
+            return self::PENDING;
+        }
+
         if ($replyId !== null && isset(self::ROWS[$replyId])) {
             return $replyId;
         }

@@ -5,8 +5,10 @@ namespace App\Modules\Ordering\Jobs;
 use App\Modules\Ordering\Models\Order;
 use App\Modules\Ordering\Services\OrderButtons;
 use App\Modules\Ordering\Services\OrderMessages;
+use App\Modules\Shared\Support\Money;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\VendorMember;
+use App\Modules\WhatsApp\Data\TemplateMessage;
 use App\Modules\WhatsApp\Services\VendorMessenger;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -36,12 +38,28 @@ class NotifyOrderPlaced implements ShouldQueue
 
             $alertText = $messages->placedForOwner($order);
             $alert = $buttons->forOwner($order, $alertText);
+            $template = $this->alertTemplate($order);
 
             foreach ($staffPhoneNumbers as $phoneNumber) {
                 $alert === null
                     ? $messenger->sendText($vendor, $phoneNumber, $alertText)
-                    : $messenger->sendInteractive($vendor, $phoneNumber, $alert);
+                    : $messenger->sendInteractiveOrTemplate($vendor, $phoneNumber, $alert, $template);
             }
         });
+    }
+
+    /**
+     * Reaches staff who have not written in 24 hours; its "Orders dikhao"
+     * button brings up the pending orders with their buttons.
+     */
+    private function alertTemplate(Order $order): ?TemplateMessage
+    {
+        $name = config('smartbiz.whatsapp.new_order_template');
+
+        return filled($name) ? new TemplateMessage(
+            name: (string) $name,
+            language: (string) config('smartbiz.whatsapp.new_order_template_language'),
+            bodyFields: [$order->vendor->business_name, (string) $order->order_number, $order->customer_name, Money::format($order->total_paise)],
+        ) : null;
     }
 }

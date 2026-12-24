@@ -67,6 +67,10 @@ return [
     'whatsapp' => [
         'central_phone_number_id' => env('WHATSAPP_CENTRAL_PHONE_NUMBER_ID'),
         'central_display_number' => env('WHATSAPP_CENTRAL_DISPLAY_NUMBER'),
+        // Approved template that alerts a shop of a new order when it has not written in 24 hours.
+        // Body: {{1}} shop name, {{2}} order number, {{3}} customer name, {{4}} total; quick reply button "Orders dikhao".
+        'new_order_template' => env('WHATSAPP_NEW_ORDER_TEMPLATE'),
+        'new_order_template_language' => env('WHATSAPP_NEW_ORDER_TEMPLATE_LANGUAGE', 'en'),
     ],
 
     /*

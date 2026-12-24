@@ -7,6 +7,9 @@ use App\Modules\Assistant\Services\OwnerMenu;
 use App\Modules\Audit\Models\AuditLog;
 use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Ordering\Enums\OrderStatus;
+use App\Modules\Ordering\Models\Customer;
+use App\Modules\Ordering\Models\Order;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Enums\ChannelType;
 use App\Modules\Vendor\Enums\VendorMemberRole;
@@ -126,6 +129,27 @@ class HandleOwnerOptionTest extends TestCase
         Http::assertSent(fn (Request $request): bool => str_contains((string) $request['message_body'], 'https://wa.me/918368142191?text='.rawurlencode($this->vendor->shop_code.' menu'))
             && str_contains((string) $request['message_body'], 'Neekita Cloud Kitchen'));
         Http::assertSentCount(2);
+    }
+
+    public function test_orders_dikhao_sends_each_waiting_order_with_its_buttons(): void
+    {
+        $customer = Customer::factory()->for($this->vendor)->create();
+        Order::factory()->for($customer)->create(['order_number' => 1, 'status' => OrderStatus::Accepted]);
+        Order::factory()->for($customer)->create(['order_number' => 2]);
+        Order::factory()->for($customer)->create(['order_number' => 3]);
+
+        $this->choose(OwnerMenu::PENDING);
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => str_contains($request['body_text'], 'Naya order #2')
+            && $request['buttons'] === ['1' => '✅ Accept #2', '2' => '❌ Reject #2']);
+    }
+
+    public function test_orders_dikhao_says_when_nothing_is_waiting(): void
+    {
+        $this->choose(OwnerMenu::PENDING);
+
+        Http::assertSent(fn (Request $request): bool => str_contains($request['message_body'], 'Koi naya order pending nahi hai'));
     }
 
     public function test_delivery_staff_get_nothing(): void

@@ -72,7 +72,7 @@ class ProcessInboundEvent implements ShouldQueue
 
         if ($event->body !== null && $orderButtons->parseOwnerAction($event->body) !== null) {
             HandleOrderAction::dispatch($event);
-        } elseif (in_array($option, [OwnerMenu::STOCK, OwnerMenu::SHARE], true) || str_starts_with((string) $option, HandleOwnerOption::TOGGLE_PREFIX)) {
+        } elseif (in_array($option, [OwnerMenu::STOCK, OwnerMenu::SHARE, OwnerMenu::PENDING], true) || str_starts_with((string) $option, HandleOwnerOption::TOGGLE_PREFIX)) {
             HandleOwnerOption::dispatch($event, $option);
         } elseif (($prompt = $ownerMenu->promptFor($event->interactive_reply_id, $event->body)) !== null) {
             ReplyToMember::dispatch($event, $prompt);

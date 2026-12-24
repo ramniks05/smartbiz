@@ -9,6 +9,8 @@ use App\Modules\Vendor\Models\VendorChannel;
 use App\Modules\WhatsApp\Contracts\WhatsAppSender;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
 use App\Modules\WhatsApp\Data\PortalCredentials;
+use App\Modules\WhatsApp\Data\TemplateMessage;
+use App\Modules\WhatsApp\Enums\InboundEventType;
 use App\Modules\WhatsApp\Exceptions\PortalNotConfiguredException;
 use App\Modules\WhatsApp\Exceptions\PortalRequestFailedException;
 use App\Modules\WhatsApp\Models\InboundEvent;
@@ -24,6 +26,8 @@ use Illuminate\Support\Str;
  */
 class VendorMessenger
 {
+    private const WINDOW_MARGIN_MINUTES = 10;
+
     public function __construct(
         private TenantContext $tenantContext,
         private PortalCredentialsResolver $credentialsResolver,
@@ -40,6 +44,34 @@ class VendorMessenger
     {
         return $this->send($vendor, $toPhoneNumber, $message->body, $inResponseTo,
             fn (PortalCredentials $credentials): array => $this->sender->sendInteractive($credentials, $toPhoneNumber, $message));
+    }
+
+    /**
+     * Sends the interactive message when the recipient wrote to the shop in
+     * the last 24 hours (WhatsApp delivers nothing else), otherwise the
+     * approved template, when there is one.
+     */
+    public function sendInteractiveOrTemplate(Vendor $vendor, string $toPhoneNumber, InteractiveMessage $message, ?TemplateMessage $template): ?OutboundMessage
+    {
+        if ($template === null || $this->wroteRecently($vendor, $toPhoneNumber)) {
+            return $this->sendInteractive($vendor, $toPhoneNumber, $message);
+        }
+
+        return $this->send($vendor, $toPhoneNumber, "[template {$template->name}] {$message->body}", null,
+            fn (PortalCredentials $credentials): array => $this->sender->sendTemplate($credentials, $toPhoneNumber, $template));
+    }
+
+    /**
+     * Allows a few minutes' margin so a send started just inside the window is not refused.
+     */
+    private function wroteRecently(Vendor $vendor, string $phoneNumber): bool
+    {
+        return InboundEvent::query()
+            ->where('vendor_id', $vendor->id)
+            ->where('sender_phone_number', $phoneNumber)
+            ->where('event_type', InboundEventType::Message)
+            ->where('created_at', '>=', now()->subDay()->addMinutes(self::WINDOW_MARGIN_MINUTES))
+            ->exists();
     }
 
     /**
