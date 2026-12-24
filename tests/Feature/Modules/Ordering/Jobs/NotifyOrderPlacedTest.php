@@ -44,11 +44,12 @@ class NotifyOrderPlacedTest extends TestCase
         NotifyOrderPlaced::dispatchSync($order);
 
         Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '917903152429'
-            && str_contains($request['message_body'], 'Order #3 mil gaya')
-            && str_contains($request['message_body'], '2 x Veg Thali = ₹240'));
+            && str_contains($request['body_text'], 'Order #3 mil gaya')
+            && str_contains($request['body_text'], '2 x Veg Thali = ₹240')
+            && $request['buttons'] === ['1' => '📦 Order status']);
         Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '918851613806'
-            && str_contains($request['message_body'], 'Naya order #3')
-            && str_contains($request['message_body'], 'accept 3'));
+            && str_contains($request['body_text'], 'Naya order #3')
+            && $request['buttons'] === ['1' => '✅ Accept #3', '2' => '❌ Reject #3']);
         Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '919000000001');
         Http::assertNotSent(fn (Request $request): bool => $request['phone_number'] === '919000000002');
     }

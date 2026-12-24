@@ -35,7 +35,10 @@ class ReplyToMember implements ShouldQueue
 
     public int $tries = 1;
 
-    public function __construct(public InboundEvent $event) {}
+    /**
+     * @param  string|null  $prompt  What to ask the assistant instead of the message text, e.g. for a tapped option.
+     */
+    public function __construct(public InboundEvent $event, public ?string $prompt = null) {}
 
     public function handle(
         TenantContext $tenantContext,
@@ -45,7 +48,7 @@ class ReplyToMember implements ShouldQueue
     ): void {
         $event = $this->event;
 
-        if ($event->vendor === null || $event->body === null || $event->sender_phone_number === null) {
+        if ($event->vendor === null || ($this->prompt ?? $event->body) === null || $event->sender_phone_number === null) {
             return;
         }
 
@@ -105,7 +108,7 @@ class ReplyToMember implements ShouldQueue
             // Some hosts' connections to the AI provider intermittently stall; a fresh attempt usually succeeds at once.
             $reply = retry(
                 self::AI_ATTEMPTS,
-                fn (): string => $assistant->prompt($event->body)->text,
+                fn (): string => $assistant->prompt($this->prompt ?? $event->body)->text,
                 when: fn (Throwable $exception): bool => $exception instanceof ProviderConnectionException,
             );
         } catch (Throwable $exception) {

@@ -5,6 +5,9 @@ namespace App\Modules\Ordering\Jobs;
 use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Ordering\Models\Customer;
+use App\Modules\Ordering\Models\Order;
+use App\Modules\Ordering\Services\OrderButtons;
+use App\Modules\Ordering\Services\OrderMessages;
 use App\Modules\Ordering\Services\StorefrontLink;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
@@ -15,8 +18,9 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
 
 /**
- * Answers a customer's message with the shop's order link. A customer who
- * keeps typing gets the link at most once every few minutes.
+ * Answers a customer's message: the status of their latest order when they
+ * ask for it, otherwise the shop's order link. A customer who keeps typing
+ * gets the link at most once every few minutes, unless they tap "Naya order".
  */
 class WelcomeCustomer implements ShouldQueue
 {
@@ -28,7 +32,7 @@ class WelcomeCustomer implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, StorefrontLink $storefrontLink): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, StorefrontLink $storefrontLink, OrderButtons $buttons, OrderMessages $messages): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -37,12 +41,24 @@ class WelcomeCustomer implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $storefrontLink): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $storefrontLink, $buttons, $messages): void {
             $customer = Customer::query()->firstOrNew(['phone_number' => $event->sender_phone_number]);
             $customer->name ??= $event->sender_name;
             $customer->last_message_at = now();
 
-            if ($customer->order_link_sent_at?->gt(now()->subMinutes(self::LINK_COOLDOWN_MINUTES))) {
+            $latestOrder = $customer->exists ? Order::query()->where('customer_id', $customer->id)->latest('placed_at')->first() : null;
+            $asksForStatus = $buttons->isCustomerButton($event->body, OrderButtons::CUSTOMER_ORDER_STATUS) || strcasecmp(trim((string) $event->body), 'status') === 0;
+
+            if ($asksForStatus && $latestOrder !== null) {
+                $customer->save();
+                $messenger->sendInteractive($vendor, $customer->phone_number, $buttons->forCustomer($latestOrder, $messages->statusForCustomer($latestOrder, $vendor)), $event);
+
+                return;
+            }
+
+            $wantsNewOrder = $buttons->isCustomerButton($event->body, OrderButtons::CUSTOMER_NEW_ORDER);
+
+            if (! $wantsNewOrder && $customer->order_link_sent_at?->gt(now()->subMinutes(self::LINK_COOLDOWN_MINUTES))) {
                 $customer->save();
 
                 return;
@@ -66,9 +82,10 @@ class WelcomeCustomer implements ShouldQueue
             }
 
             $messenger->sendInteractive($vendor, $customer->phone_number, InteractiveMessage::link(
-                body: "{$greeting}\n*{$vendor->business_name}* mein aapka swagat hai!\n\nNeeche button dabakar menu dekhiye, items ✓ select kijiye aur order kijiye.\nPayment: Cash on Delivery",
+                body: "{$greeting}\n*{$vendor->business_name}* mein aapka swagat hai!\n\n🛒 Neeche *Menu & Order* dabaiye\n✓ Items chuniye, quantity set kijiye\n📦 Order kijiye — status yahin WhatsApp par milega\n\n💵 Payment: Cash on Delivery",
                 displayText: 'Menu & Order',
                 url: $storefrontLink->menu($customer),
+                headerText: '🍽️ '.mb_substr($vendor->business_name, 0, 55),
                 footer: "Shop code {$vendor->shop_code}",
             ), $event);
         });

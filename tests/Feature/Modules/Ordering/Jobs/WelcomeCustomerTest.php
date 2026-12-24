@@ -3,8 +3,10 @@
 namespace Tests\Feature\Modules\Ordering\Jobs;
 
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
 use App\Modules\Ordering\Models\Customer;
+use App\Modules\Ordering\Models\Order;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Enums\ChannelType;
 use App\Modules\Vendor\Models\Vendor;
@@ -37,20 +39,20 @@ class WelcomeCustomerTest extends TestCase
             'smartbiz.portal.api_token' => 'central-token',
         ]);
         Http::preventStrayRequests();
-        Http::fake(['portal.test/*' => Http::response(['result' => 'success', 'data' => ['wamid' => 'wamid.welcome', 'status' => 'accepted']])]);
+        Http::fake(['portal.test/*' => fn () => Http::response(['result' => 'success', 'data' => ['wamid' => 'wamid.'.fake()->uuid(), 'status' => 'accepted']])]);
 
         $this->vendor = Vendor::factory()->create(['business_name' => 'Neekita Cloud Kitchen']);
         VendorChannel::factory()->for($this->vendor)->create();
     }
 
-    private function customerMessage(): InboundEvent
+    private function customerMessage(?string $body = null): InboundEvent
     {
         return InboundEvent::create([
             'event_type' => InboundEventType::Message,
             'whatsapp_message_id' => 'wamid.'.fake()->uuid(),
             'sender_phone_number' => self::CUSTOMER_PHONE,
             'sender_name' => 'Ramnik',
-            'body' => $this->vendor->shop_code.' menu',
+            'body' => $body ?? $this->vendor->shop_code.' menu',
             'payload' => [],
             'vendor_id' => $this->vendor->id,
             'channel_type' => ChannelType::Central,
@@ -94,6 +96,27 @@ class WelcomeCustomerTest extends TestCase
         WelcomeCustomer::dispatchSync($this->customerMessage());
 
         Http::assertSentCount(1);
+    }
+
+    public function test_the_new_order_button_resends_the_link_within_the_cooldown(): void
+    {
+        $this->addDish();
+
+        WelcomeCustomer::dispatchSync($this->customerMessage());
+        WelcomeCustomer::dispatchSync($this->customerMessage('🛒 Naya order'));
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_the_order_status_button_answers_with_the_latest_order(): void
+    {
+        $customer = Customer::factory()->for($this->vendor)->create(['phone_number' => self::CUSTOMER_PHONE]);
+        Order::factory()->for($customer)->create(['order_number' => 4, 'status' => OrderStatus::Accepted]);
+
+        WelcomeCustomer::dispatchSync($this->customerMessage('📦 Order status'));
+
+        Http::assertSent(fn (Request $request): bool => str_contains($request['body_text'], 'order #4 confirm ho gaya')
+            && $request['buttons'] === ['1' => '📦 Order status']);
     }
 
     public function test_tells_the_customer_when_the_shop_is_paused(): void

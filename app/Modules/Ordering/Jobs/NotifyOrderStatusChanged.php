@@ -3,6 +3,7 @@
 namespace App\Modules\Ordering\Jobs;
 
 use App\Modules\Ordering\Models\Order;
+use App\Modules\Ordering\Services\OrderButtons;
 use App\Modules\Ordering\Services\OrderMessages;
 use App\Modules\WhatsApp\Services\VendorMessenger;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,10 +21,10 @@ class NotifyOrderStatusChanged implements ShouldQueue
 
     public function __construct(public Order $order, public ?string $reason = null) {}
 
-    public function handle(VendorMessenger $messenger, OrderMessages $messages): void
+    public function handle(VendorMessenger $messenger, OrderMessages $messages, OrderButtons $buttons): void
     {
         $vendor = $this->order->vendor;
 
-        $messenger->sendText($vendor, $this->order->customer_phone_number, $messages->statusForCustomer($this->order, $vendor, $this->reason));
+        $messenger->sendInteractive($vendor, $this->order->customer_phone_number, $buttons->forCustomer($this->order, $messages->statusForCustomer($this->order, $vendor, $this->reason)));
     }
 }

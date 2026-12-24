@@ -3,6 +3,8 @@
 namespace Tests\Feature\Modules\WhatsApp\Jobs;
 
 use App\Modules\Assistant\Jobs\ReplyToMember;
+use App\Modules\Assistant\Jobs\SendOwnerMenu;
+use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorChannel;
@@ -31,7 +33,7 @@ class ProcessInboundEventTest extends TestCase
         parent::setUp();
 
         config(['smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID]);
-        Queue::fake([ReplyToMember::class, WelcomeCustomer::class]);
+        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class]);
 
         $this->vendor = Vendor::factory()->create();
         VendorChannel::factory()->for($this->vendor)->create();
@@ -61,6 +63,37 @@ class ProcessInboundEventTest extends TestCase
         $this->assertSame(SenderRole::Member, $event->sender_role);
         $this->assertSame($this->vendor->id, $event->vendor_id);
         Queue::assertPushed(ReplyToMember::class, fn (ReplyToMember $job): bool => $job->event->is($event));
+    }
+
+    public function test_a_member_greeting_gets_the_options_list(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+
+        ProcessInboundEvent::dispatchSync($this->message('Hi'));
+
+        Queue::assertPushed(SendOwnerMenu::class);
+        Queue::assertNotPushed(ReplyToMember::class);
+    }
+
+    public function test_a_tapped_order_button_is_handled_without_the_assistant(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+
+        ProcessInboundEvent::dispatchSync($this->message('✅ Accept #12'));
+
+        Queue::assertPushed(HandleOrderAction::class);
+        Queue::assertNotPushed(ReplyToMember::class);
+    }
+
+    public function test_a_tapped_option_asks_the_assistant_for_that_request(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $event = $this->message('📊 Aaj ki sale');
+        $event->update(['interactive_reply_id' => 'owner:sales_today']);
+
+        ProcessInboundEvent::dispatchSync($event);
+
+        Queue::assertPushed(ReplyToMember::class, fn (ReplyToMember $job): bool => $job->prompt === 'Aaj ki sales report do.');
     }
 
     public function test_welcomes_a_customer_instead_of_queuing_an_assistant_reply(): void

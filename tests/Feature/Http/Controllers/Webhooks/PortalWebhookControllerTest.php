@@ -127,6 +127,18 @@ class PortalWebhookControllerTest extends TestCase
         $this->assertSame('product:12', InboundEvent::sole()->interactive_reply_id);
     }
 
+    public function test_uses_the_tapped_button_title_when_the_portal_sends_no_text(): void
+    {
+        Queue::fake();
+
+        $this->postJson($this->webhookUrl(), $this->delivery(
+            ['body' => null],
+            ['messages' => [['type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => '1', 'title' => '✅ Accept #12']]]]],
+        ))->assertOk();
+
+        $this->assertSame('✅ Accept #12', InboundEvent::sole()->body);
+    }
+
     public function test_stores_media_details_of_an_image_message(): void
     {
         Queue::fake();

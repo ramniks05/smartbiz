@@ -3,7 +3,11 @@
 namespace App\Modules\WhatsApp\Jobs;
 
 use App\Modules\Assistant\Jobs\ReplyToMember;
+use App\Modules\Assistant\Jobs\SendOwnerMenu;
+use App\Modules\Assistant\Services\OwnerMenu;
+use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
+use App\Modules\Ordering\Services\OrderButtons;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Models\InboundEvent;
@@ -24,7 +28,7 @@ class ProcessInboundEvent implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(InboundMessageRouter $router): void
+    public function handle(InboundMessageRouter $router, OwnerMenu $ownerMenu, OrderButtons $orderButtons): void
     {
         if ($this->event->processed_at !== null) {
             return;
@@ -44,12 +48,31 @@ class ProcessInboundEvent implements ShouldQueue
             return;
         }
 
-        if ($route->senderRole === SenderRole::Member && $this->event->body !== null) {
-            ReplyToMember::dispatch($this->event);
+        if ($route->senderRole === SenderRole::Member) {
+            $this->answerMember($ownerMenu, $orderButtons);
         }
 
         if ($route->senderRole === SenderRole::Customer) {
             WelcomeCustomer::dispatch($this->event);
+        }
+    }
+
+    /**
+     * Order buttons and menu options are handled directly; anything else
+     * goes to the AI assistant.
+     */
+    private function answerMember(OwnerMenu $ownerMenu, OrderButtons $orderButtons): void
+    {
+        $event = $this->event;
+
+        if ($event->body !== null && $orderButtons->parseOwnerAction($event->body) !== null) {
+            HandleOrderAction::dispatch($event);
+        } elseif (($prompt = $ownerMenu->promptFor($event->interactive_reply_id, $event->body)) !== null) {
+            ReplyToMember::dispatch($event, $prompt);
+        } elseif ($ownerMenu->isGreeting($event->body)) {
+            SendOwnerMenu::dispatch($event);
+        } elseif ($event->body !== null) {
+            ReplyToMember::dispatch($event);
         }
     }
 }

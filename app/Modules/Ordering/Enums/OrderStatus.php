@@ -20,6 +20,19 @@ enum OrderStatus: string
         return [self::Placed, self::Accepted, self::Ready, self::OutForDelivery];
     }
 
+    public function label(): string
+    {
+        return match ($this) {
+            self::Placed => 'naya',
+            self::Accepted => 'accepted',
+            self::Rejected => 'rejected',
+            self::Ready => 'ready',
+            self::OutForDelivery => 'delivery par',
+            self::Completed => 'poora',
+            self::Cancelled => 'cancelled',
+        };
+    }
+
     /**
      * Orders that never became a sale.
      *

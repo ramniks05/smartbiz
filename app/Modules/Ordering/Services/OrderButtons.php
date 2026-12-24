@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Modules\Ordering\Services;
+
+use App\Modules\Ordering\Enums\Fulfilment;
+use App\Modules\Ordering\Enums\OrderStatus;
+use App\Modules\Ordering\Models\Order;
+use App\Modules\WhatsApp\Data\InteractiveMessage;
+use Illuminate\Support\Str;
+
+/**
+ * WhatsApp reply buttons for orders. The portal does not let us set button
+ * IDs, so each title names its action and order (e.g. "✅ Accept #12") and
+ * the tapped title, which comes back as the message text, is parsed again.
+ */
+class OrderButtons
+{
+    public const CUSTOMER_ORDER_STATUS = '📦 Order status';
+
+    public const CUSTOMER_NEW_ORDER = '🛒 Naya order';
+
+    private const MAX_BODY_LENGTH = 1000;
+
+    private const MAX_BUTTONS = 3;
+
+    /**
+     * @var array<string, array{0: string, 1: string}> status => [emoji, word]
+     */
+    private const OWNER_ACTIONS = [
+        'accepted' => ['✅', 'Accept'],
+        'rejected' => ['❌', 'Reject'],
+        'ready' => ['🍳', 'Ready'],
+        'out_for_delivery' => ['🛵', 'Bhej diya'],
+        'completed' => ['✔️', 'Done'],
+        'cancelled' => ['🚫', 'Cancel'],
+    ];
+
+    /**
+     * The order's next steps for the shop, as buttons under the given text,
+     * or null when the order is finished.
+     */
+    public function forOwner(Order $order, string $body, ?string $headerText = null): ?InteractiveMessage
+    {
+        $titles = array_map(fn (OrderStatus $status): string => $this->ownerTitle($order, $status), $this->ownerActions($order));
+
+        if ($titles === []) {
+            return null;
+        }
+
+        return InteractiveMessage::buttons(Str::limit($body, self::MAX_BODY_LENGTH), $titles, $headerText, 'Button dabaiye ya likhiye');
+    }
+
+    /**
+     * @return array{order_number: int, status: OrderStatus}|null
+     */
+    public function parseOwnerAction(string $text): ?array
+    {
+        $words = implode('|', array_map(fn (array $action): string => preg_quote($action[1], '/'), self::OWNER_ACTIONS));
+
+        if (! preg_match('/^\W*('.$words.')\s*#(\d+)\s*$/iu', trim($text), $matches)) {
+            return null;
+        }
+
+        foreach (self::OWNER_ACTIONS as $status => [, $word]) {
+            if (strcasecmp($word, $matches[1]) === 0) {
+                return ['order_number' => (int) $matches[2], 'status' => OrderStatus::from($status)];
+            }
+        }
+
+        return null;
+    }
+
+    public function forCustomer(Order $order, string $body): InteractiveMessage
+    {
+        $title = in_array($order->status, OrderStatus::open(), true) ? self::CUSTOMER_ORDER_STATUS : self::CUSTOMER_NEW_ORDER;
+
+        return InteractiveMessage::buttons(Str::limit($body, self::MAX_BODY_LENGTH), [$title]);
+    }
+
+    public function isCustomerButton(?string $text, string $title): bool
+    {
+        return $text !== null && strcasecmp($this->withoutEmoji($text), $this->withoutEmoji($title)) === 0;
+    }
+
+    /**
+     * @return list<OrderStatus>
+     */
+    private function ownerActions(Order $order): array
+    {
+        $actions = array_values(array_filter(
+            $order->status->nextStatuses(),
+            fn (OrderStatus $status): bool => $status !== OrderStatus::OutForDelivery || $order->fulfilment === Fulfilment::Delivery,
+        ));
+
+        if (count($actions) > self::MAX_BUTTONS || $order->status === OrderStatus::Placed) {
+            $actions = array_values(array_filter($actions, fn (OrderStatus $status): bool => $status !== OrderStatus::Cancelled));
+        }
+
+        return array_slice($actions, 0, self::MAX_BUTTONS);
+    }
+
+    private function ownerTitle(Order $order, OrderStatus $status): string
+    {
+        [$emoji, $word] = self::OWNER_ACTIONS[$status->value];
+
+        return "{$emoji} {$word} #{$order->order_number}";
+    }
+
+    private function withoutEmoji(string $text): string
+    {
+        return trim((string) preg_replace('/[^\p{L}\p{N}\s]/u', '', $text));
+    }
+}

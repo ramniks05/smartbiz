@@ -39,7 +39,7 @@ class PortalWebhookParser
             'sender_name' => $this->senderName($payload['contact'] ?? []),
             'portal_contact_uid' => $payload['contact']['uid'] ?? null,
             'replied_to_message_id' => $message['replied_to_whatsapp_message_id'] ?? null,
-            'body' => $this->stringOrNull($message['body'] ?? null),
+            'body' => $this->stringOrNull($message['body'] ?? null) ?? ($isNewMessage ? $this->interactiveReplyTitle(data_get($metaValue, 'messages.0', [])) : null),
             'interactive_reply_id' => $isNewMessage ? $this->interactiveReplyId(data_get($metaValue, 'messages.0', [])) : null,
             'media' => is_array($message['media'] ?? null) && ($message['media']['type'] ?? null) !== null ? $message['media'] : null,
             'delivery_status' => $this->stringOrNull($message['status'] ?? data_get($metaValue, 'statuses.0.status')),
@@ -55,6 +55,18 @@ class PortalWebhookParser
         return $this->stringOrNull(match ($metaMessage['type'] ?? null) {
             'interactive' => data_get($metaMessage, 'interactive.button_reply.id') ?? data_get($metaMessage, 'interactive.list_reply.id'),
             'button' => data_get($metaMessage, 'button.payload'),
+            default => null,
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $metaMessage
+     */
+    private function interactiveReplyTitle(array $metaMessage): ?string
+    {
+        return $this->stringOrNull(match ($metaMessage['type'] ?? null) {
+            'interactive' => data_get($metaMessage, 'interactive.button_reply.title') ?? data_get($metaMessage, 'interactive.list_reply.title'),
+            'button' => data_get($metaMessage, 'button.text'),
             default => null,
         });
     }

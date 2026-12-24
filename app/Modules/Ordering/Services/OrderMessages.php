@@ -41,10 +41,24 @@ class OrderMessages
             $this->fulfilmentLine($order),
             ...($order->notes !== null ? ["Note: {$order->notes}"] : []),
             'Payment: Cash on Delivery',
-            '',
-            "Confirm karne ke liye likhiye: *accept {$order->order_number}*",
-            "Mana karne ke liye: *reject {$order->order_number}*",
         ]);
+    }
+
+    public function statusForOwner(Order $order): string
+    {
+        $number = "#{$order->order_number}";
+
+        $message = match ($order->status) {
+            OrderStatus::Accepted => "✅ Order {$number} accept ho gaya.",
+            OrderStatus::Rejected => "❌ Order {$number} reject kar diya.",
+            OrderStatus::Ready => "🍳 Order {$number} ready mark ho gaya.",
+            OrderStatus::OutForDelivery => "🛵 Order {$number} delivery ke liye nikal gaya.",
+            OrderStatus::Completed => "✔️ Order {$number} poora hua. ".Money::format($order->total_paise).' cash lena na bhoolein.',
+            OrderStatus::Cancelled => "🚫 Order {$number} cancel kar diya.",
+            OrderStatus::Placed => "Order {$number} naya hai.",
+        };
+
+        return "{$message} Customer ko bata diya hai.";
     }
 
     public function statusForCustomer(Order $order, Vendor $vendor, ?string $reason = null): string
