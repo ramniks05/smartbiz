@@ -39,6 +39,10 @@
         .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
         .errors { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; }
         .errors ul { margin: 0; padding-left: 18px; }
+        .repeat { display: flex; align-items: center; gap: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+        .repeat-text { flex: 1; font-size: 14px; }
+        .repeat-text small { display: block; color: var(--muted); margin-top: 2px; }
+        .btn-light { background: #fff; color: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 9px 12px; font-size: 14px; font-weight: 700; white-space: nowrap; }
         .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
         .bar-inner { max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
         .bar-total { flex: 1; }

@@ -2,6 +2,7 @@
 
 namespace App\Modules\WhatsApp\Jobs;
 
+use App\Modules\Assistant\Jobs\HandleOwnerOption;
 use App\Modules\Assistant\Jobs\ReplyToMember;
 use App\Modules\Assistant\Jobs\SendOwnerMenu;
 use App\Modules\Assistant\Services\OwnerMenu;
@@ -58,15 +59,21 @@ class ProcessInboundEvent implements ShouldQueue
     }
 
     /**
-     * Order buttons and menu options are handled directly; anything else
-     * goes to the AI assistant.
+     * Order buttons, the stock list and the shop link are handled directly;
+     * other options and free text go to the AI assistant.
      */
     private function answerMember(OwnerMenu $ownerMenu, OrderButtons $orderButtons): void
     {
         $event = $this->event;
 
+        $option = str_starts_with((string) $event->interactive_reply_id, HandleOwnerOption::TOGGLE_PREFIX)
+            ? $event->interactive_reply_id
+            : $ownerMenu->rowFor($event->interactive_reply_id, $event->body);
+
         if ($event->body !== null && $orderButtons->parseOwnerAction($event->body) !== null) {
             HandleOrderAction::dispatch($event);
+        } elseif (in_array($option, [OwnerMenu::STOCK, OwnerMenu::SHARE], true) || str_starts_with((string) $option, HandleOwnerOption::TOGGLE_PREFIX)) {
+            HandleOwnerOption::dispatch($event, $option);
         } elseif (($prompt = $ownerMenu->promptFor($event->interactive_reply_id, $event->body)) !== null) {
             ReplyToMember::dispatch($event, $prompt);
         } elseif ($ownerMenu->isGreeting($event->body)) {

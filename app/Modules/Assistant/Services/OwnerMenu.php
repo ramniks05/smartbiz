@@ -9,14 +9,19 @@ use App\Modules\WhatsApp\Data\InteractiveMessage;
 
 /**
  * The tap-to-choose options list a shop member gets when they greet the
- * assistant. Each row stands for a request the assistant then answers.
+ * assistant. A row either stands for a request the assistant answers
+ * (prompt) or for an action handled directly (stock list, shop link).
  */
 class OwnerMenu
 {
+    public const STOCK = 'owner:stock';
+
+    public const SHARE = 'owner:share';
+
     private const GREETINGS = ['hi', 'hii', 'hello', 'helo', 'hey', 'namaste', 'namaskar', 'help', 'options', 'option', 'start', 'shuru'];
 
     /**
-     * @var array<string, array{section: string, title: string, description: string, prompt: string, owner_only?: bool}>
+     * @var array<string, array{section: string, title: string, description: string, prompt?: string, owner_only?: bool}>
      */
     private const ROWS = [
         'owner:open_orders' => ['section' => 'Orders', 'title' => '📋 Chalu orders', 'description' => 'Jo orders abhi pending ya ban rahe hain', 'prompt' => 'Mere chalu (open) orders dikhao.'],
@@ -24,10 +29,11 @@ class OwnerMenu
         'owner:sales_today' => ['section' => 'Reports', 'title' => '📊 Aaj ki sale', 'description' => 'Sale, orders, top items', 'prompt' => 'Aaj ki sales report do.', 'owner_only' => true],
         'owner:sales_week' => ['section' => 'Reports', 'title' => '📈 Is hafte ki report', 'description' => 'Monday se ab tak, pichhle hafte se tulna', 'prompt' => 'Is hafte ki sales report do.', 'owner_only' => true],
         'owner:sales_month' => ['section' => 'Reports', 'title' => '🗓️ Is mahine ki report', 'description' => 'Mahine ki sale, pichhle mahine se tulna', 'prompt' => 'Is mahine ki sales report do.', 'owner_only' => true],
-        'owner:menu' => ['section' => 'Shop', 'title' => '🍽️ Mera menu', 'description' => 'Saare items aur unke daam', 'prompt' => 'Mera poora menu dikhao.'],
+        self::STOCK => ['section' => 'Shop', 'title' => '🍽️ Menu / Item khatam', 'description' => 'Items, daam aur khatam/wapas ek tap mein'],
         'owner:add_item' => ['section' => 'Shop', 'title' => '➕ Naya item add karein', 'description' => 'Menu mein nayi dish jodiye', 'prompt' => 'Main menu mein naya item add karna chahta hoon. Mujhse zaroori details poochho.'],
         'owner:pause' => ['section' => 'Shop', 'title' => '⏸️ Orders band karein', 'description' => 'Thodi der ke liye naye orders rokiye', 'prompt' => 'Naye orders lena band karo.'],
         'owner:resume' => ['section' => 'Shop', 'title' => '▶️ Orders chalu karein', 'description' => 'Naye orders phir se lijiye', 'prompt' => 'Naye orders lena chalu karo.'],
+        self::SHARE => ['section' => 'Shop', 'title' => '🔗 Mera shop link', 'description' => 'Customers ko bhejne layak order link'],
         'owner:help' => ['section' => 'Shop', 'title' => '❓ Help', 'description' => 'AI assistant kya kya kar sakta hai', 'prompt' => 'Tum mere liye kya kya kar sakte ho? Short mein batao.'],
     ];
 
@@ -58,18 +64,18 @@ class OwnerMenu
     }
 
     /**
-     * The request behind a tapped row, matched by row ID or, when the ID did
-     * not come through, by its title.
+     * The tapped row's ID, matched by row ID or, when the ID did not come
+     * through, by its title.
      */
-    public function promptFor(?string $replyId, ?string $text): ?string
+    public function rowFor(?string $replyId, ?string $text): ?string
     {
         if ($replyId !== null && isset(self::ROWS[$replyId])) {
-            return self::ROWS[$replyId]['prompt'];
+            return $replyId;
         }
 
-        foreach (self::ROWS as $row) {
+        foreach (self::ROWS as $id => $row) {
             if ($text !== null && trim($text) === $row['title']) {
-                return $row['prompt'];
+                return $id;
             }
         }
 
@@ -77,7 +83,17 @@ class OwnerMenu
     }
 
     /**
-     * @return array<string, array{section: string, title: string, description: string, prompt: string, owner_only?: bool}>
+     * The request behind a tapped row the assistant answers.
+     */
+    public function promptFor(?string $replyId, ?string $text): ?string
+    {
+        $row = $this->rowFor($replyId, $text);
+
+        return $row === null ? null : (self::ROWS[$row]['prompt'] ?? null);
+    }
+
+    /**
+     * @return array<string, array{section: string, title: string, description: string, prompt?: string, owner_only?: bool}>
      */
     private function rowsFor(Vendor $vendor, VendorMember $member): array
     {

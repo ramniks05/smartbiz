@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Modules\WhatsApp\Jobs;
 
+use App\Modules\Assistant\Jobs\HandleOwnerOption;
 use App\Modules\Assistant\Jobs\ReplyToMember;
 use App\Modules\Assistant\Jobs\SendOwnerMenu;
+use App\Modules\Assistant\Services\OwnerMenu;
 use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
 use App\Modules\Vendor\Models\Vendor;
@@ -33,7 +35,7 @@ class ProcessInboundEventTest extends TestCase
         parent::setUp();
 
         config(['smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID]);
-        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class]);
+        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class]);
 
         $this->vendor = Vendor::factory()->create();
         VendorChannel::factory()->for($this->vendor)->create();
@@ -94,6 +96,21 @@ class ProcessInboundEventTest extends TestCase
         ProcessInboundEvent::dispatchSync($event);
 
         Queue::assertPushed(ReplyToMember::class, fn (ReplyToMember $job): bool => $job->prompt === 'Aaj ki sales report do.');
+    }
+
+    public function test_menu_options_and_item_taps_are_handled_without_the_assistant(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $stockTap = $this->message('🍽️ Menu / Item khatam');
+        $itemTap = $this->message('Veg Thali');
+        $itemTap->update(['interactive_reply_id' => 'product:toggle:7']);
+
+        ProcessInboundEvent::dispatchSync($stockTap);
+        ProcessInboundEvent::dispatchSync($itemTap);
+
+        Queue::assertPushed(HandleOwnerOption::class, fn (HandleOwnerOption $job): bool => $job->option === OwnerMenu::STOCK);
+        Queue::assertPushed(HandleOwnerOption::class, fn (HandleOwnerOption $job): bool => $job->option === 'product:toggle:7');
+        Queue::assertNotPushed(ReplyToMember::class);
     }
 
     public function test_welcomes_a_customer_instead_of_queuing_an_assistant_reply(): void

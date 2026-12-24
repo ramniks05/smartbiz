@@ -69,6 +69,31 @@ class StorefrontControllerTest extends TestCase
             ->assertDontSee('Other Shop Dish');
     }
 
+    public function test_offers_to_repeat_the_last_order_with_dishes_still_on_the_menu(): void
+    {
+        $thali = $this->product(['name' => 'Veg Thali']);
+        $hidden = $this->product(['name' => 'Gone Dish', 'status' => ProductStatus::Draft]);
+        $order = Order::factory()->for($this->customer)->create(['status' => OrderStatus::Completed]);
+        app(TenantContext::class)->run($this->vendor, function () use ($order, $thali, $hidden): void {
+            $order->items()->create(['product_id' => $thali->id, 'name' => 'Veg Thali', 'unit_price_paise' => 12000, 'quantity' => 2, 'line_total_paise' => 24000]);
+            $order->items()->create(['product_id' => $hidden->id, 'name' => 'Gone Dish', 'unit_price_paise' => 5000, 'quantity' => 1, 'line_total_paise' => 5000]);
+        });
+
+        $this->get($this->menuUrl())
+            ->assertOk()
+            ->assertSee('Pichhla order')
+            ->assertSee('2 x Veg Thali')
+            ->assertSee('data-quantities=\'{"'.$thali->id.'":2}\'', false)
+            ->assertDontSee('Gone Dish');
+    }
+
+    public function test_a_first_time_customer_sees_no_repeat_option(): void
+    {
+        $this->product();
+
+        $this->get($this->menuUrl())->assertOk()->assertDontSee('Pichhla order');
+    }
+
     public function test_rejects_a_link_without_a_valid_signature(): void
     {
         $this->get(route('storefront.show', $this->customer))

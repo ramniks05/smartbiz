@@ -33,6 +33,16 @@
             <div class="errors">{{ $vendor->business_name }} abhi naye orders nahi le raha hai.</div>
         @endif
 
+        @if ($repeatQuantities !== [] && ! $errors->any())
+            <div class="repeat">
+                <div class="repeat-text">
+                    <strong>🔁 Pichhla order</strong>
+                    <small>{{ $products->whereIn('id', array_keys($repeatQuantities))->map(fn ($product) => $repeatQuantities[$product->id].' x '.$product->name)->implode(', ') }}</small>
+                </div>
+                <button type="button" class="btn-light" id="repeat-order" data-quantities='@json($repeatQuantities)'>Wahi phir se</button>
+            </div>
+        @endif
+
         <h2>Menu</h2>
         <div class="card">
             @forelse ($products as $product)
@@ -157,6 +167,21 @@
                     refresh();
                 });
             });
+            var repeatButton = document.getElementById('repeat-order');
+            if (repeatButton) {
+                repeatButton.addEventListener('click', function () {
+                    var quantities = JSON.parse(repeatButton.dataset.quantities);
+                    Object.keys(quantities).forEach(function (productId) {
+                        var box = document.getElementById('item-' + productId);
+                        if (box) {
+                            box.checked = true;
+                            box.closest('.item').querySelector('.stepper input').value = quantities[productId];
+                        }
+                    });
+                    repeatButton.textContent = '✓ Select ho gaya';
+                    refresh();
+                });
+            }
             form.addEventListener('submit', function () {
                 document.getElementById('submit').disabled = true;
                 document.getElementById('submit').textContent = 'Bhej rahe hain...';

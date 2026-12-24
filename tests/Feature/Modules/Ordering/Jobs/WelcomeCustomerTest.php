@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Modules\Ordering\Jobs;
 
+use App\Modules\Audit\Models\AuditLog;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
@@ -11,6 +12,7 @@ use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Enums\ChannelType;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorChannel;
+use App\Modules\Vendor\Models\VendorMember;
 use App\Modules\WhatsApp\Enums\InboundEventType;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
@@ -117,6 +119,34 @@ class WelcomeCustomerTest extends TestCase
 
         Http::assertSent(fn (Request $request): bool => str_contains($request['body_text'], 'order #4 confirm ho gaya')
             && $request['buttons'] === ['1' => '📦 Order status']);
+    }
+
+    public function test_customer_can_cancel_before_the_shop_accepts_and_the_shop_is_told(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => '918851613806']);
+        $customer = Customer::factory()->for($this->vendor)->create(['phone_number' => self::CUSTOMER_PHONE]);
+        $order = Order::factory()->for($customer)->create(['order_number' => 6, 'customer_name' => 'Ramnik']);
+
+        WelcomeCustomer::dispatchSync($this->customerMessage('❌ Order cancel #6'));
+
+        $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
+        $this->assertTrue(AuditLog::where('action', 'order.status_changed')->sole()->actor->is($customer));
+        Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '918851613806'
+            && str_contains($request['message_body'], 'Ramnik ne order #6 cancel kar diya'));
+    }
+
+    public function test_customer_cannot_cancel_once_the_shop_has_accepted(): void
+    {
+        $this->vendor->update(['contact_phone' => '+91 88516 13806']);
+        $customer = Customer::factory()->for($this->vendor)->create(['phone_number' => self::CUSTOMER_PHONE]);
+        $order = Order::factory()->for($customer)->create(['order_number' => 6, 'status' => OrderStatus::Accepted]);
+
+        WelcomeCustomer::dispatchSync($this->customerMessage('❌ Order cancel #6'));
+
+        $this->assertSame(OrderStatus::Accepted, $order->fresh()->status);
+        Http::assertSent(fn (Request $request): bool => $request['phone_number'] === self::CUSTOMER_PHONE
+            && str_contains($request['message_body'], 'cancel nahi ho sakta')
+            && str_contains($request['message_body'], '+91 88516 13806'));
     }
 
     public function test_tells_the_customer_when_the_shop_is_paused(): void

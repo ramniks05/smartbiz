@@ -8,7 +8,9 @@ use App\Modules\Tenancy\BelongsToVendor;
 use App\Modules\Vendor\Enums\VendorMemberRole;
 use Database\Factories\VendorMemberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -36,6 +38,17 @@ class VendorMember extends Model
     public function isVerified(): bool
     {
         return $this->verified_at !== null;
+    }
+
+    /**
+     * Active, verified owners and staff: the people who receive and run orders.
+     */
+    #[Scope]
+    protected function handlesOrders(Builder $query): void
+    {
+        $query->where('is_active', true)
+            ->whereNotNull('verified_at')
+            ->whereIn('role', [VendorMemberRole::Owner, VendorMemberRole::Staff]);
     }
 
     /**

@@ -7,7 +7,6 @@ use App\Modules\Ordering\Models\Order;
 use App\Modules\Ordering\Services\OrderButtons;
 use App\Modules\Ordering\Services\OrderMessages;
 use App\Modules\Tenancy\TenantContext;
-use App\Modules\Vendor\Enums\VendorMemberRole;
 use App\Modules\Vendor\Models\VendorMember;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Services\VendorMessenger;
@@ -37,12 +36,7 @@ class HandleOrderAction implements ShouldQueue
         }
 
         $tenantContext->run($event->vendor, function () use ($event, $action, $buttons, $changeOrderStatus, $messages, $messenger): void {
-            $member = VendorMember::query()
-                ->where('phone_number', $event->sender_phone_number)
-                ->where('is_active', true)
-                ->whereNotNull('verified_at')
-                ->whereIn('role', [VendorMemberRole::Owner, VendorMemberRole::Staff])
-                ->first();
+            $member = VendorMember::query()->handlesOrders()->where('phone_number', $event->sender_phone_number)->first();
 
             if ($member === null) {
                 return;

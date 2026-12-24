@@ -26,6 +26,7 @@ class OrderMessages
             'Payment: Cash on Delivery',
             '',
             "{$vendor->business_name} jaldi hi aapka order confirm karega. 🙏",
+            'Galti se order ho gaya? Shop ke confirm karne se pehle neeche *Order cancel* dabaiye.',
         ]);
     }
 
@@ -42,6 +43,18 @@ class OrderMessages
             ...($order->notes !== null ? ["Note: {$order->notes}"] : []),
             'Payment: Cash on Delivery',
         ]);
+    }
+
+    public function cancelledByCustomerForOwner(Order $order): string
+    {
+        return "🚫 Customer {$order->customer_name} ne order #{$order->order_number} cancel kar diya. Ise banane ki zaroorat nahi.";
+    }
+
+    public function cannotCancelForCustomer(Order $order, Vendor $vendor): string
+    {
+        $contact = filled($vendor->contact_phone) ? " Shop se baat karein: {$vendor->contact_phone}" : '';
+
+        return "Order #{$order->order_number} ab {$order->status->label()} hai, isliye yahan se cancel nahi ho sakta.{$contact}";
     }
 
     public function statusForOwner(Order $order): string

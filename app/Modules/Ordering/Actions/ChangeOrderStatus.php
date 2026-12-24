@@ -6,6 +6,7 @@ use App\Modules\Audit\AuditLogger;
 use App\Modules\Ordering\Enums\Fulfilment;
 use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Jobs\NotifyOrderStatusChanged;
+use App\Modules\Ordering\Models\Customer;
 use App\Modules\Ordering\Models\Order;
 use App\Modules\Vendor\Models\VendorMember;
 use InvalidArgumentException;
@@ -20,7 +21,7 @@ class ChangeOrderStatus
     /**
      * @throws InvalidArgumentException When the order cannot move to that status.
      */
-    public function handle(Order $order, OrderStatus $status, VendorMember $member, ?string $reason = null): Order
+    public function handle(Order $order, OrderStatus $status, VendorMember|Customer $actor, ?string $reason = null): Order
     {
         if (! $order->status->canMoveTo($status)) {
             throw new InvalidArgumentException("Order #{$order->order_number} is {$order->status->value} and cannot become {$status->value}.");
@@ -37,8 +38,8 @@ class ChangeOrderStatus
             'from' => $previousStatus->value,
             'to' => $status->value,
             'reason' => $reason,
-            'via' => 'whatsapp_assistant',
-        ], $member, $order->vendor_id);
+            'via' => $actor instanceof Customer ? 'customer_whatsapp' : 'whatsapp_assistant',
+        ], $actor, $order->vendor_id);
 
         NotifyOrderStatusChanged::dispatch($order, $reason);
 

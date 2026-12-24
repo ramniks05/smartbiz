@@ -70,11 +70,27 @@ class OrderButtons
         return null;
     }
 
+    /**
+     * Status (and, until the shop accepts, cancel) for an open order;
+     * "Naya order" once it is finished.
+     */
     public function forCustomer(Order $order, string $body): InteractiveMessage
     {
-        $title = in_array($order->status, OrderStatus::open(), true) ? self::CUSTOMER_ORDER_STATUS : self::CUSTOMER_NEW_ORDER;
+        $titles = match (true) {
+            $order->status === OrderStatus::Placed => [self::CUSTOMER_ORDER_STATUS, "❌ Order cancel #{$order->order_number}"],
+            in_array($order->status, OrderStatus::open(), true) => [self::CUSTOMER_ORDER_STATUS],
+            default => [self::CUSTOMER_NEW_ORDER],
+        };
 
-        return InteractiveMessage::buttons(Str::limit($body, self::MAX_BODY_LENGTH), [$title]);
+        return InteractiveMessage::buttons(Str::limit($body, self::MAX_BODY_LENGTH), $titles);
+    }
+
+    /**
+     * The order number in a customer's "❌ Order cancel #12" button.
+     */
+    public function parseCustomerCancel(?string $text): ?int
+    {
+        return preg_match('/^\W*order cancel\s*#(\d+)\s*$/iu', trim((string) $text), $matches) ? (int) $matches[1] : null;
     }
 
     public function isCustomerButton(?string $text, string $title): bool
