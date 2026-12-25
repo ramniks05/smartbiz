@@ -2,9 +2,12 @@
 
 namespace App\Modules\WhatsApp\Jobs;
 
+use App\Modules\Assistant\Jobs\HandleMenuPhotoDraft;
 use App\Modules\Assistant\Jobs\HandleOwnerOption;
+use App\Modules\Assistant\Jobs\ReadMenuPhoto;
 use App\Modules\Assistant\Jobs\ReplyToMember;
 use App\Modules\Assistant\Jobs\SendOwnerMenu;
+use App\Modules\Assistant\Services\MenuPhotoDraft;
 use App\Modules\Assistant\Services\OwnerMenu;
 use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
@@ -29,7 +32,7 @@ class ProcessInboundEvent implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(InboundMessageRouter $router, OwnerMenu $ownerMenu, OrderButtons $orderButtons): void
+    public function handle(InboundMessageRouter $router, OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft): void
     {
         if ($this->event->processed_at !== null) {
             return;
@@ -50,7 +53,7 @@ class ProcessInboundEvent implements ShouldQueue
         }
 
         if ($route->senderRole === SenderRole::Member) {
-            $this->answerMember($ownerMenu, $orderButtons);
+            $this->answerMember($ownerMenu, $orderButtons, $menuPhotoDraft);
         }
 
         if ($route->senderRole === SenderRole::Customer) {
@@ -59,10 +62,10 @@ class ProcessInboundEvent implements ShouldQueue
     }
 
     /**
-     * Order buttons, the stock list and the shop link are handled directly;
+     * Menu photos, order buttons, the stock list and the shop link are handled directly;
      * other options and free text go to the AI assistant.
      */
-    private function answerMember(OwnerMenu $ownerMenu, OrderButtons $orderButtons): void
+    private function answerMember(OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft): void
     {
         $event = $this->event;
 
@@ -70,7 +73,11 @@ class ProcessInboundEvent implements ShouldQueue
         $isStockTap = str_starts_with($replyId, HandleOwnerOption::TOGGLE_PREFIX) || str_starts_with($replyId, HandleOwnerOption::SECTION_PREFIX);
         $option = $isStockTap ? $replyId : $ownerMenu->rowFor($event->interactive_reply_id, $event->body);
 
-        if ($event->body !== null && $orderButtons->parseOwnerAction($event->body) !== null) {
+        if (ReadMenuPhoto::canRead($event)) {
+            ReadMenuPhoto::dispatch($event);
+        } elseif (($draftButton = $menuPhotoDraft->buttonFor($event->body)) !== null) {
+            HandleMenuPhotoDraft::dispatch($event, $draftButton);
+        } elseif ($event->body !== null && $orderButtons->parseOwnerAction($event->body) !== null) {
             HandleOrderAction::dispatch($event);
         } elseif ($isStockTap || in_array($option, [OwnerMenu::STOCK, OwnerMenu::SHARE, OwnerMenu::PENDING], true)) {
             HandleOwnerOption::dispatch($event, $option);

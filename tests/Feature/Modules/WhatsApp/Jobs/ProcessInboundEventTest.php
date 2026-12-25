@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Modules\WhatsApp\Jobs;
 
+use App\Modules\Assistant\Jobs\HandleMenuPhotoDraft;
 use App\Modules\Assistant\Jobs\HandleOwnerOption;
+use App\Modules\Assistant\Jobs\ReadMenuPhoto;
 use App\Modules\Assistant\Jobs\ReplyToMember;
 use App\Modules\Assistant\Jobs\SendOwnerMenu;
+use App\Modules\Assistant\Services\MenuPhotoDraft;
 use App\Modules\Assistant\Services\OwnerMenu;
 use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
@@ -35,7 +38,7 @@ class ProcessInboundEventTest extends TestCase
         parent::setUp();
 
         config(['smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID]);
-        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class]);
+        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class, ReadMenuPhoto::class, HandleMenuPhotoDraft::class]);
 
         $this->vendor = Vendor::factory()->create();
         VendorChannel::factory()->for($this->vendor)->create();
@@ -110,6 +113,20 @@ class ProcessInboundEventTest extends TestCase
 
         Queue::assertPushed(HandleOwnerOption::class, fn (HandleOwnerOption $job): bool => $job->option === OwnerMenu::STOCK);
         Queue::assertPushed(HandleOwnerOption::class, fn (HandleOwnerOption $job): bool => $job->option === 'product:toggle:7');
+        Queue::assertNotPushed(ReplyToMember::class);
+    }
+
+    public function test_a_member_menu_photo_and_its_buttons_are_handled_without_the_assistant(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $photo = $this->message('Yeh menu add karo');
+        $photo->update(['media' => ['type' => 'image', 'link' => 'https://portal.test/media/menu.jpg', 'mime_type' => 'image/jpeg']]);
+
+        ProcessInboundEvent::dispatchSync($photo);
+        ProcessInboundEvent::dispatchSync($this->message(MenuPhotoDraft::CONFIRM));
+
+        Queue::assertPushed(ReadMenuPhoto::class, fn (ReadMenuPhoto $job): bool => $job->event->is($photo));
+        Queue::assertPushed(HandleMenuPhotoDraft::class, fn (HandleMenuPhotoDraft $job): bool => $job->button === MenuPhotoDraft::CONFIRM);
         Queue::assertNotPushed(ReplyToMember::class);
     }
 

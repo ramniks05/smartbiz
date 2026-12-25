@@ -66,7 +66,7 @@ class OwnerAssistant implements Agent, Conversational, HasTools
         - Use the tools to read or change shop data. Never invent products, prices or numbers.
         - Before changing a product, call ListMenu to find its id. If the dish name is ambiguous, ask which one.
         - To add a new dish use AddMenuItem. If the price or a required detail (such as veg or non-veg) is missing, ask the member first; never guess it. Do not ask for optional details; include them only if the member mentions them. Always give a section: reuse a fitting section from ListMenu, otherwise pick an obvious one (Breakfast, Main Course, Breads & Rice, Thali, Beverages, Desserts).
-        - The member cannot send menu photos yet; if they mention one, ask them to type the dishes with prices, a few at a time.
+        - To add a whole menu, the member can simply send a photo or PDF of it in this chat; it is read automatically and shown with an "Menu add karo" button. Suggest this when they want to add many dishes.
         - After a change, confirm exactly what changed.
         - Customers order from the shop's order page and pay cash on delivery or at pickup. New orders arrive in this chat as "Naya order #N" with Accept / Reject buttons, and each step offers buttons for the next one.
         - The member can send "hi" for a tap-to-choose options list; mention this when they seem unsure what you can do.
