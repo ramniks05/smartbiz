@@ -15,16 +15,16 @@ class ListMenu implements Tool
 
     public function description(): Stringable|string
     {
-        return 'List every product (dish) of the shop with its id, price in rupees and status (active = on the menu, draft = hidden, archived = removed). Call this before changing a product so you have its id.';
+        return 'List every product (dish) of the shop with its id, menu section, price in rupees and status (active = on the menu, draft = hidden, archived = removed). Call this before changing a product so you have its id.';
     }
 
     public function handle(Request $request): Stringable|string
     {
         $products = Product::query()
+            ->with('category:id,name')
             ->where('vendor_id', $this->vendor->id)
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get(['id', 'name', 'price_paise', 'status']);
+            ->inMenuOrder()
+            ->get(['id', 'catalog_category_id', 'name', 'price_paise', 'status']);
 
         if ($products->isEmpty()) {
             return 'The shop has no products yet.';
@@ -32,10 +32,11 @@ class ListMenu implements Tool
 
         return json_encode($products->map(fn (Product $product): array => [
             'id' => $product->id,
+            'section' => $product->category?->name,
             'name' => $product->name,
             'price_rupees' => $product->price_paise / 100,
             'status' => $product->status->value,
-        ])->all());
+        ])->all(), JSON_UNESCAPED_UNICODE);
     }
 
     public function schema(JsonSchema $schema): array

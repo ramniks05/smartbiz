@@ -6,7 +6,9 @@ use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Tenancy\BelongsToVendor;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -71,6 +73,19 @@ class Product extends Model
     public function availabilities(): HasMany
     {
         return $this->hasMany(ProductAvailability::class);
+    }
+
+    /**
+     * Section by section in the sections' order, then each dish's position;
+     * dishes without a section come last.
+     */
+    #[Scope]
+    protected function inMenuOrder(Builder $query): void
+    {
+        $query->orderByRaw('catalog_category_id IS NULL')
+            ->orderBy(CatalogCategory::query()->withoutGlobalScopes()->select('sort_order')->whereColumn('catalog_categories.id', 'products.catalog_category_id'))
+            ->orderBy('sort_order')
+            ->orderBy('name');
     }
 
     /**

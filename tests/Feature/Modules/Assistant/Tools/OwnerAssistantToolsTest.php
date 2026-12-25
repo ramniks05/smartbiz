@@ -9,6 +9,7 @@ use App\Modules\Assistant\Tools\SetProductStatus;
 use App\Modules\Assistant\Tools\UpdateProductPrice;
 use App\Modules\Audit\Models\AuditLog;
 use App\Modules\Catalog\Enums\ProductStatus;
+use App\Modules\Catalog\Models\CatalogCategory;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
@@ -103,6 +104,28 @@ class OwnerAssistantToolsTest extends TestCase
         $audit = AuditLog::where('action', 'product.created')->sole();
         $this->assertTrue($audit->actor->is($this->owner));
         $this->assertEquals(['price_paise' => 12000, 'via' => 'whatsapp_assistant'], $audit->metadata);
+    }
+
+    public function test_add_menu_item_puts_the_dish_in_an_existing_section_ignoring_case(): void
+    {
+        $breakfast = CatalogCategory::create(['name' => 'Breakfast']);
+
+        $result = app()->make(AddMenuItem::class, ['vendor' => $this->vendor, 'member' => $this->owner])
+            ->handle(new Request(['name' => 'Veg Poha', 'price_rupees' => 120, 'food_preference' => 'veg', 'section' => 'breakfast']));
+
+        $this->assertSame('Veg Poha added to the menu at ₹120 in Breakfast.', (string) $result);
+        $this->assertTrue(Product::where('name', 'Veg Poha')->sole()->category->is($breakfast));
+        $this->assertSame(1, CatalogCategory::count());
+    }
+
+    public function test_list_menu_shows_each_dishs_section(): void
+    {
+        $thali = CatalogCategory::create(['name' => 'Thali']);
+        $this->product(['name' => 'Veg Thali', 'catalog_category_id' => $thali->id]);
+
+        $menu = json_decode((string) app()->make(ListMenu::class, ['vendor' => $this->vendor])->handle(new Request), true);
+
+        $this->assertSame('Thali', $menu[0]['section']);
     }
 
     public function test_add_menu_item_reports_a_missing_required_template_detail_instead_of_creating(): void

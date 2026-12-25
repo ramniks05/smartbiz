@@ -30,9 +30,9 @@ class StorefrontController extends Controller
         $vendor = $customer->vendor;
 
         $products = $this->tenantContext->run($vendor, fn () => Product::query()
+            ->with('category:id,name')
             ->where('status', ProductStatus::Active)
-            ->orderBy('sort_order')
-            ->orderBy('name')
+            ->inMenuOrder()
             ->get());
 
         $settings = new ShopOrderSettings($vendor);

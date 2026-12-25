@@ -66,13 +66,13 @@ class ProcessInboundEvent implements ShouldQueue
     {
         $event = $this->event;
 
-        $option = str_starts_with((string) $event->interactive_reply_id, HandleOwnerOption::TOGGLE_PREFIX)
-            ? $event->interactive_reply_id
-            : $ownerMenu->rowFor($event->interactive_reply_id, $event->body);
+        $replyId = (string) $event->interactive_reply_id;
+        $isStockTap = str_starts_with($replyId, HandleOwnerOption::TOGGLE_PREFIX) || str_starts_with($replyId, HandleOwnerOption::SECTION_PREFIX);
+        $option = $isStockTap ? $replyId : $ownerMenu->rowFor($event->interactive_reply_id, $event->body);
 
         if ($event->body !== null && $orderButtons->parseOwnerAction($event->body) !== null) {
             HandleOrderAction::dispatch($event);
-        } elseif (in_array($option, [OwnerMenu::STOCK, OwnerMenu::SHARE, OwnerMenu::PENDING], true) || str_starts_with((string) $option, HandleOwnerOption::TOGGLE_PREFIX)) {
+        } elseif ($isStockTap || in_array($option, [OwnerMenu::STOCK, OwnerMenu::SHARE, OwnerMenu::PENDING], true)) {
             HandleOwnerOption::dispatch($event, $option);
         } elseif (($prompt = $ownerMenu->promptFor($event->interactive_reply_id, $event->body)) !== null) {
             ReplyToMember::dispatch($event, $prompt);

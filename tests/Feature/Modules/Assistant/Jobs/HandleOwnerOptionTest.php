@@ -6,6 +6,7 @@ use App\Modules\Assistant\Jobs\HandleOwnerOption;
 use App\Modules\Assistant\Services\OwnerMenu;
 use App\Modules\Audit\Models\AuditLog;
 use App\Modules\Catalog\Enums\ProductStatus;
+use App\Modules\Catalog\Models\CatalogCategory;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Models\Customer;
@@ -72,10 +73,10 @@ class HandleOwnerOptionTest extends TestCase
         ]), $option);
     }
 
-    public function test_lists_the_menu_with_available_items_first(): void
+    public function test_a_small_menu_lists_every_item_in_menu_order_with_its_stock(): void
     {
-        $this->product(['name' => 'Aloo Paratha', 'status' => ProductStatus::Draft, 'price_paise' => 6000]);
         $this->product(['name' => 'Veg Thali', 'price_paise' => 12000]);
+        $this->product(['name' => 'Aloo Paratha', 'status' => ProductStatus::Draft, 'price_paise' => 6000]);
         $this->product(['name' => 'Old Dish', 'status' => ProductStatus::Archived]);
 
         $this->choose(OwnerMenu::STOCK);
@@ -84,10 +85,47 @@ class HandleOwnerOptionTest extends TestCase
             $rows = array_values($request['list_data']['sections']['section_1']['rows'] ?? []);
 
             return $request['interactive_type'] === 'list'
-                && count($rows) === 2
-                && $rows[0]['title'] === 'Veg Thali'
-                && str_contains($rows[0]['description'], '🟢 Menu par · ₹120')
-                && str_contains($rows[1]['description'], '🔴 Khatam');
+                && array_column($rows, 'title') === ['Aloo Paratha', 'Veg Thali']
+                && str_contains($rows[0]['description'], '🔴 Khatam')
+                && str_contains($rows[1]['description'], '🟢 Menu par · ₹120');
+        });
+    }
+
+    public function test_a_big_menu_is_listed_by_section_then_paged_within_a_section(): void
+    {
+        [$breakfast, $mains] = app(TenantContext::class)->run($this->vendor, fn (): array => [
+            CatalogCategory::create(['name' => 'Breakfast', 'sort_order' => 1]),
+            CatalogCategory::create(['name' => 'Main Course', 'sort_order' => 2]),
+        ]);
+        $this->product(['name' => 'Veg Poha', 'catalog_category_id' => $breakfast->id, 'status' => ProductStatus::Draft]);
+        foreach (range(1, 12) as $position) {
+            $this->product(['name' => "Curry {$position}", 'catalog_category_id' => $mains->id, 'sort_order' => $position]);
+        }
+
+        $this->choose(OwnerMenu::STOCK);
+
+        Http::assertSent(function (Request $request) use ($breakfast, $mains): bool {
+            $rows = array_values($request['list_data']['sections']['section_1']['rows']);
+
+            return array_column($rows, 'id') === ["owner:stock:{$breakfast->id}:1", "owner:stock:{$mains->id}:1"]
+                && $rows[0]['description'] === '1 items · 1 khatam'
+                && $rows[1]['title'] === 'Main Course';
+        });
+
+        $this->choose(HandleOwnerOption::SECTION_PREFIX."{$mains->id}:1");
+        $this->choose(HandleOwnerOption::SECTION_PREFIX."{$mains->id}:2");
+
+        Http::assertSent(function (Request $request) use ($mains): bool {
+            $rows = array_values($request['list_data']['sections']['section_1']['rows'] ?? []);
+
+            return count($rows) === 10
+                && $rows[0]['title'] === 'Curry 1'
+                && $rows[9]['id'] === "owner:stock:{$mains->id}:2";
+        });
+        Http::assertSent(function (Request $request): bool {
+            $rows = array_values($request['list_data']['sections']['section_1']['rows'] ?? []);
+
+            return array_column($rows, 'title') === ['Curry 10', 'Curry 11', 'Curry 12'];
         });
     }
 

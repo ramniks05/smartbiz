@@ -43,9 +43,18 @@
             </div>
         @endif
 
-        <h2>Menu</h2>
+        @if ($products->isEmpty())
+            <h2>Menu</h2>
+            <div class="card"><p class="muted center">Menu abhi taiyaar ho raha hai.</p></div>
+        @endif
+
+        @php
+            $unsectionedLabel = $products->contains(fn ($product) => $product->category !== null) ? 'Aur items' : 'Menu';
+        @endphp
+        @foreach ($products->groupBy(fn ($product) => $product->category?->name ?? $unsectionedLabel) as $section => $sectionProducts)
+        <h2>{{ $section }}</h2>
         <div class="card">
-            @forelse ($products as $product)
+            @foreach ($sectionProducts as $product)
                 @php
                     $isSelected = (bool) old("items.{$product->id}.selected");
                     $quantity = (int) old("items.{$product->id}.quantity", 1) ?: 1;
@@ -70,10 +79,9 @@
                         </div>
                     </div>
                 </div>
-            @empty
-                <p class="muted center">Menu abhi taiyaar ho raha hai.</p>
-            @endforelse
+            @endforeach
         </div>
+        @endforeach
 
         <h2>Aapki details</h2>
         <div class="card">

@@ -1,0 +1,77 @@
+[
+    {
+        "section": "Breakfast",
+        "items": [
+            {"name": "Veg Poha", "price_rupees": 120, "properties": {"food_preference": "veg"}},
+            {"name": "Bread Roll (4 pcs)", "price_rupees": 100, "properties": {"food_preference": "veg"}},
+            {"name": "Stuffed Bread Pakoda (2 pcs)", "price_rupees": 80, "properties": {"food_preference": "veg"}},
+            {"name": "Veg Sandwich (2 pcs)", "price_rupees": 80, "properties": {"food_preference": "veg"}},
+            {"name": "Aloo Sandwich (2 pcs)", "price_rupees": 100, "properties": {"food_preference": "veg"}},
+            {"name": "Mix Pakoda (10 pcs)", "price_rupees": 90, "properties": {"food_preference": "veg"}},
+            {"name": "Paneer Pakoda (10 pcs)", "price_rupees": 150, "properties": {"food_preference": "veg"}},
+            {"name": "Veg Butter Maggi", "price_rupees": 90, "properties": {"food_preference": "veg"}},
+            {"name": "Veg Fried Idli", "price_rupees": 100, "properties": {"food_preference": "veg"}},
+            {"name": "Vegetable Appe (8 pcs)", "price_rupees": 90, "properties": {"food_preference": "veg"}},
+            {"name": "Aloo Sabji + 4 Masala Puri", "price_rupees": 100, "properties": {"food_preference": "veg"}}
+        ]
+    },
+    {
+        "section": "Parathas",
+        "items": [
+            {"name": "Aloo Paratha (2 pcs)", "price_rupees": 120, "properties": {"food_preference": "veg"}},
+            {"name": "Pyaz Paratha (2 pcs)", "price_rupees": 120, "properties": {"food_preference": "veg"}},
+            {"name": "Paneer Paratha (2 pcs)", "price_rupees": 160, "properties": {"food_preference": "veg"}},
+            {"name": "Egg Paratha (2 pcs)", "price_rupees": 130, "properties": {"food_preference": "egg"}},
+            {"name": "Gobhi Paratha (2 pcs)", "price_rupees": 120, "properties": {"food_preference": "veg"}}
+        ]
+    },
+    {
+        "section": "Egg Items",
+        "items": [
+            {"name": "Bread Omelette", "price_rupees": 80, "properties": {"food_preference": "egg"}},
+            {"name": "Egg Bhurji", "price_rupees": 80, "properties": {"food_preference": "egg"}},
+            {"name": "French Toast", "price_rupees": 90, "properties": {"food_preference": "egg"}}
+        ]
+    },
+    {
+        "section": "Main Course",
+        "items": [
+            {"name": "Aloo Methi / Jeera / Matar", "price_rupees": 150, "description": "Kaunsa chahiye, note mein likhein", "properties": {"food_preference": "veg"}},
+            {"name": "Aloo Matar Gravy", "price_rupees": 160, "properties": {"food_preference": "veg"}},
+            {"name": "Kadhai Chaap", "price_rupees": 220, "properties": {"food_preference": "veg"}},
+            {"name": "Chaap Butter Masala", "price_rupees": 220, "properties": {"food_preference": "veg"}},
+            {"name": "Matar Paneer", "price_rupees": 220, "properties": {"food_preference": "veg"}},
+            {"name": "Kadhai Paneer", "price_rupees": 260, "properties": {"food_preference": "veg"}},
+            {"name": "Shahi Paneer", "price_rupees": 280, "properties": {"food_preference": "veg"}},
+            {"name": "Paneer Butter Masala", "price_rupees": 260, "properties": {"food_preference": "veg"}},
+            {"name": "Paneer Do Pyaza", "price_rupees": 260, "properties": {"food_preference": "veg"}},
+            {"name": "Paneer Lababdar", "price_rupees": 260, "properties": {"food_preference": "veg"}},
+            {"name": "Paneer Kali Mirch", "price_rupees": 290, "properties": {"food_preference": "veg"}},
+            {"name": "Matar Malai Methi", "price_rupees": 290, "properties": {"food_preference": "veg"}},
+            {"name": "Malai Kofta", "price_rupees": 290, "properties": {"food_preference": "veg"}},
+            {"name": "Matar Masala", "price_rupees": 220, "properties": {"food_preference": "veg"}},
+            {"name": "Dal Tadka", "price_rupees": 180, "properties": {"food_preference": "veg"}},
+            {"name": "Dal Makhani", "price_rupees": 220, "properties": {"food_preference": "veg"}},
+            {"name": "Egg Curry (2 pcs)", "price_rupees": 100, "properties": {"food_preference": "egg"}},
+            {"name": "Egg Curry (4 pcs)", "price_rupees": 200, "properties": {"food_preference": "egg"}}
+        ]
+    },
+    {
+        "section": "Breads, Rice & Raita",
+        "items": [
+            {"name": "Plain Rice", "price_rupees": 90, "properties": {"food_preference": "veg"}},
+            {"name": "Jeera Rice", "price_rupees": 100, "properties": {"food_preference": "veg"}},
+            {"name": "Butter Roti", "price_rupees": 12, "properties": {"food_preference": "veg"}},
+            {"name": "Plain Paratha", "price_rupees": 25, "properties": {"food_preference": "veg"}},
+            {"name": "Lachha Paratha", "price_rupees": 35, "properties": {"food_preference": "veg"}},
+            {"name": "Raita (Boondi / Mix)", "price_rupees": 110, "description": "Boondi ya Mix, note mein likhein", "properties": {"food_preference": "veg"}}
+        ]
+    },
+    {
+        "section": "Thali",
+        "items": [
+            {"name": "Veg Thali", "price_rupees": 180, "description": "Dal + Veg + Raita + 3 Roti + Rice + Salad", "properties": {"food_preference": "veg"}},
+            {"name": "Paneer Thali", "price_rupees": 220, "description": "Dal + Paneer Item + Dry Veg/Raita + 3 Roti + Rice + Salad", "properties": {"food_preference": "veg"}}
+        ]
+    }
+]

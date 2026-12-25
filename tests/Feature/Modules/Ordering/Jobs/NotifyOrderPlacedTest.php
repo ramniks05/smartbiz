@@ -27,6 +27,7 @@ class NotifyOrderPlacedTest extends TestCase
             'smartbiz.portal.base_url' => 'https://portal.test/api',
             'smartbiz.portal.vendor_uid' => 'central-uid',
             'smartbiz.portal.api_token' => 'central-token',
+            'smartbiz.whatsapp.new_order_template' => null,
         ]);
         Http::preventStrayRequests();
         Http::fake(['portal.test/*' => fn () => Http::response(['result' => 'success', 'data' => ['wamid' => 'wamid.'.fake()->uuid(), 'status' => 'accepted']])]);

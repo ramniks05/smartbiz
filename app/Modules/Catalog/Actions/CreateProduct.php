@@ -29,6 +29,7 @@ class CreateProduct
      *     description?: ?string,
      *     status?: ProductStatus,
      *     properties?: array<string, mixed>,
+     *     sort_order?: int,
      * }  $data
      */
     public function handle(Vendor $vendor, array $data): Product
@@ -45,6 +46,7 @@ class CreateProduct
             'price_paise' => $data['price_paise'],
             'status' => $data['status'] ?? ProductStatus::Active,
             'properties' => $properties,
+            'sort_order' => $data['sort_order'] ?? 0,
         ]));
     }
 }

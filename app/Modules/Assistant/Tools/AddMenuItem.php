@@ -7,6 +7,7 @@ use App\Modules\BusinessTemplate\BusinessTemplateRegistry;
 use App\Modules\BusinessTemplate\Data\TemplateField;
 use App\Modules\BusinessTemplate\Enums\FieldType;
 use App\Modules\Catalog\Actions\CreateProduct;
+use App\Modules\Catalog\Actions\FindOrCreateCategory;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
@@ -28,11 +29,12 @@ class AddMenuItem implements Tool
         private AuditLogger $auditLogger,
         private CreateProduct $createProduct,
         private BusinessTemplateRegistry $registry,
+        private FindOrCreateCategory $findOrCreateCategory,
     ) {}
 
     public function description(): Stringable|string
     {
-        return 'Add a new item to the menu with its name and price in rupees. Ask the member for any required detail they did not give instead of guessing.';
+        return 'Add a new item to the menu with its name, price in rupees and menu section (e.g. Breakfast, Main Course, Thali). Reuse an existing section from ListMenu when one fits. Ask the member for any required detail they did not give instead of guessing.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -42,6 +44,7 @@ class AddMenuItem implements Tool
                 'name' => ['required', 'string', 'max:255'],
                 'price_rupees' => ['required', 'numeric', 'min:1', 'max:100000'],
                 'description' => ['nullable', 'string', 'max:1000'],
+                'section' => ['nullable', 'string', 'max:100'],
             ]);
 
             $name = trim($validated['name']);
@@ -55,8 +58,11 @@ class AddMenuItem implements Tool
                 return "{$name} is already on the menu. Use UpdateProductPrice or SetProductStatus to change it.";
             }
 
+            $section = filled($validated['section'] ?? null) ? $this->findOrCreateCategory->handle($this->vendor, $validated['section']) : null;
+
             $product = $this->createProduct->handle($this->vendor, [
                 'name' => $name,
+                'catalog_category_id' => $section?->id,
                 'description' => $validated['description'] ?? null,
                 'price_paise' => (int) round($validated['price_rupees'] * 100),
                 'properties' => $this->templateProperties($request),
@@ -70,7 +76,7 @@ class AddMenuItem implements Tool
             'via' => 'whatsapp_assistant',
         ], $this->member, $this->vendor->id);
 
-        return "{$product->name} added to the menu at ₹".($product->price_paise / 100).'.';
+        return "{$product->name} added to the menu at ₹".($product->price_paise / 100).($section !== null ? " in {$section->name}" : '').'.';
     }
 
     public function schema(JsonSchema $schema): array
@@ -79,6 +85,7 @@ class AddMenuItem implements Tool
             'name' => $schema->string()->description('Name of the item as it should appear on the menu')->required(),
             'price_rupees' => $schema->number()->description('Selling price in Indian rupees, e.g. 120 or 89.50')->required(),
             'description' => $schema->string()->description('Optional short description'),
+            'section' => $schema->string()->description('Menu section, e.g. Breakfast, Main Course, Thali'),
         ];
 
         foreach ($this->productFields() as $field) {

@@ -18,6 +18,8 @@ use App\Modules\WhatsApp\Data\InteractiveMessage;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Services\VendorMessenger;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
 
@@ -32,7 +34,16 @@ class HandleOwnerOption implements ShouldQueue
 
     public const TOGGLE_PREFIX = 'product:toggle:';
 
+    /**
+     * Followed by "{section id, 0 for no section, or all}:{page}".
+     */
+    public const SECTION_PREFIX = 'owner:stock:';
+
+    private const ALL_ITEMS = 'all';
+
     private const MAX_LIST_ROWS = 10;
+
+    private const ITEMS_PER_PAGE = 9;
 
     private const MAX_PENDING_ORDERS = 5;
 
@@ -68,20 +79,27 @@ class HandleOwnerOption implements ShouldQueue
                 return;
             }
 
-            $notice = str_starts_with($this->option, self::TOGGLE_PREFIX)
-                ? $this->toggleProduct((int) Str::after($this->option, self::TOGGLE_PREFIX), $member, $auditLogger)
-                : null;
-
-            $this->sendStockList($vendor, $messenger, $notice);
+            if (str_starts_with($this->option, self::TOGGLE_PREFIX)) {
+                [$notice, $product] = $this->toggleProduct((int) Str::after($this->option, self::TOGGLE_PREFIX), $member, $auditLogger);
+                $this->sendStockItems($vendor, $messenger, $product === null ? self::ALL_ITEMS : $this->sectionKeyFor($product), 1, $notice);
+            } elseif (str_starts_with($this->option, self::SECTION_PREFIX)) {
+                [$sectionKey, $page] = array_pad(explode(':', Str::after($this->option, self::SECTION_PREFIX)), 2, '1');
+                $this->sendStockItems($vendor, $messenger, $sectionKey, max(1, (int) $page));
+            } else {
+                $this->sendStockOverview($vendor, $messenger);
+            }
         });
     }
 
-    private function toggleProduct(int $productId, VendorMember $member, AuditLogger $auditLogger): ?string
+    /**
+     * @return array{0: string, 1: Product|null}
+     */
+    private function toggleProduct(int $productId, VendorMember $member, AuditLogger $auditLogger): array
     {
         $product = Product::query()->whereIn('status', [ProductStatus::Active, ProductStatus::Draft])->find($productId);
 
         if ($product === null) {
-            return '⚠️ Yeh item ab menu mein nahi hai.';
+            return ['⚠️ Yeh item ab menu mein nahi hai.', null];
         }
 
         $previousStatus = $product->status;
@@ -93,18 +111,21 @@ class HandleOwnerOption implements ShouldQueue
             'via' => 'whatsapp_options',
         ], $member, $product->vendor_id);
 
-        return $product->status === ProductStatus::Active
-            ? "🟢 *{$product->name}* wapas menu par aa gaya."
-            : "🔴 *{$product->name}* khatam mark ho gaya, customers ko nahi dikhega.";
+        return [
+            $product->status === ProductStatus::Active
+                ? "🟢 *{$product->name}* wapas menu par aa gaya."
+                : "🔴 *{$product->name}* khatam mark ho gaya, customers ko nahi dikhega.",
+            $product,
+        ];
     }
 
-    private function sendStockList(Vendor $vendor, VendorMessenger $messenger, ?string $notice): void
+    /**
+     * A small menu is listed dish by dish; a bigger one section by section,
+     * since a WhatsApp list holds at most ten rows.
+     */
+    private function sendStockOverview(Vendor $vendor, VendorMessenger $messenger): void
     {
-        $products = Product::query()
-            ->whereIn('status', [ProductStatus::Active, ProductStatus::Draft])
-            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [ProductStatus::Active->value])
-            ->orderBy('name')
-            ->get();
+        $products = $this->stockQuery()->with('category:id,name')->inMenuOrder()->get(['id', 'catalog_category_id', 'status']);
 
         if ($products->isEmpty()) {
             $messenger->sendText($vendor, $this->event->sender_phone_number, "Menu mein abhi koi item nahi hai.\nAdd karne ke liye likhiye, jaise: *Paneer Tikka 180 rupaye veg add karo*", $this->event);
@@ -112,21 +133,89 @@ class HandleOwnerOption implements ShouldQueue
             return;
         }
 
-        $rows = $products->take(self::MAX_LIST_ROWS)->map(fn (Product $product): array => [
+        if ($products->count() <= self::MAX_LIST_ROWS) {
+            $this->sendStockItems($vendor, $messenger, self::ALL_ITEMS, 1);
+
+            return;
+        }
+
+        $rows = $products->groupBy(fn (Product $product): int => $product->catalog_category_id ?? 0)
+            ->take(self::MAX_LIST_ROWS)
+            ->map(fn (Collection $sectionProducts, int $sectionId): array => [
+                'id' => self::SECTION_PREFIX.$sectionId.':1',
+                'title' => Str::limit($sectionProducts->first()->category?->name ?? 'Aur items', 21),
+                'description' => $sectionProducts->count().' items'.($this->soldOutCount($sectionProducts) > 0 ? ' · '.$this->soldOutCount($sectionProducts).' khatam' : ''),
+            ])
+            ->values()
+            ->all();
+
+        $messenger->sendInteractive($vendor, $this->event->sender_phone_number, InteractiveMessage::list(
+            body: "🍽️ *Aapka menu* ({$products->count()} items, {$this->soldOutCount($products)} khatam)\nSection chuniye, phir item par tap karke use khatam ya wapas kijiye.",
+            buttonText: '📂 Sections',
+            sections: ['Menu sections' => $rows],
+        ), $this->event);
+    }
+
+    private function sendStockItems(Vendor $vendor, VendorMessenger $messenger, string $sectionKey, int $page, ?string $notice = null): void
+    {
+        $products = $this->stockQuery()
+            ->with('category:id,name')
+            ->when($sectionKey === '0', fn ($query) => $query->whereNull('catalog_category_id'))
+            ->when($sectionKey !== '0' && $sectionKey !== self::ALL_ITEMS, fn ($query) => $query->where('catalog_category_id', (int) $sectionKey))
+            ->inMenuOrder()
+            ->get();
+
+        if ($products->isEmpty()) {
+            $this->sendStockOverview($vendor, $messenger);
+
+            return;
+        }
+
+        $pageCount = (int) ceil($products->count() / self::ITEMS_PER_PAGE);
+        $page = min($page, $pageCount);
+
+        $rows = $products->forPage($page, self::ITEMS_PER_PAGE)->map(fn (Product $product): array => [
             'id' => self::TOGGLE_PREFIX.$product->id,
             'title' => Str::limit($product->name, 21),
             'description' => ($product->status === ProductStatus::Active ? '🟢 Menu par' : '🔴 Khatam').' · '.Money::format($product->price_paise).' · tap karke '.($product->status === ProductStatus::Active ? 'khatam karein' : 'wapas laayein'),
         ])->values()->all();
 
-        $more = $products->count() > self::MAX_LIST_ROWS
-            ? "\n\nPehle ".self::MAX_LIST_ROWS.' items dikh rahe hain. Baaki ke liye likhiye, jaise: *Paneer Tikka khatam*'
-            : '';
+        if ($page < $pageCount) {
+            $rows[] = ['id' => self::SECTION_PREFIX.$sectionKey.':'.($page + 1), 'title' => '➡️ Aur items', 'description' => 'Page '.($page + 1).' / '.$pageCount];
+        }
+
+        $title = $sectionKey === self::ALL_ITEMS ? 'Aapka menu' : ($products->first()->category?->name ?? 'Aur items');
+        $pageLabel = $pageCount > 1 ? " · page {$page}/{$pageCount}" : '';
 
         $messenger->sendInteractive($vendor, $this->event->sender_phone_number, InteractiveMessage::list(
-            body: trim(($notice ?? '')."\n\n🍽️ *Aapka menu* ({$products->where('status', ProductStatus::Active)->count()} items on)\nItem chuniye: 🟢 wala khatam hoga, 🔴 wala wapas aayega.{$more}"),
+            body: trim(($notice ?? '')."\n\n🍽️ *{$title}* ({$products->count()} items, {$this->soldOutCount($products)} khatam{$pageLabel})\nItem chuniye: 🟢 wala khatam hoga, 🔴 wala wapas aayega."),
             buttonText: '🍽️ Items',
-            sections: ['Menu' => $rows],
+            sections: [Str::limit($title, 20) => $rows],
         ), $this->event);
+    }
+
+    /**
+     * @return Builder<Product>
+     */
+    private function stockQuery(): Builder
+    {
+        return Product::query()->whereIn('status', [ProductStatus::Active, ProductStatus::Draft]);
+    }
+
+    /**
+     * After a tap the owner returns to the list the dish was picked from.
+     */
+    private function sectionKeyFor(Product $product): string
+    {
+        return $this->stockQuery()->count() <= self::MAX_LIST_ROWS ? self::ALL_ITEMS : (string) ($product->catalog_category_id ?? 0);
+    }
+
+    /**
+     * @param  Collection<int, Product>  $products
+     */
+    private function soldOutCount(Collection $products): int
+    {
+        return $products->where('status', ProductStatus::Draft)->count();
     }
 
     /**

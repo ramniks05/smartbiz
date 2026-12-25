@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http\Controllers;
 
 use App\Modules\Catalog\Enums\ProductStatus;
+use App\Modules\Catalog\Models\CatalogCategory;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Ordering\Enums\Fulfilment;
 use App\Modules\Ordering\Enums\OrderStatus;
@@ -67,6 +68,21 @@ class StorefrontControllerTest extends TestCase
             ->assertSee('₹120')
             ->assertDontSee('Hidden Dish')
             ->assertDontSee('Other Shop Dish');
+    }
+
+    public function test_shows_dishes_under_their_sections_in_menu_order(): void
+    {
+        [$breakfast, $thali] = app(TenantContext::class)->run($this->vendor, fn (): array => [
+            CatalogCategory::create(['name' => 'Breakfast', 'sort_order' => 1]),
+            CatalogCategory::create(['name' => 'Thali', 'sort_order' => 2]),
+        ]);
+        $this->product(['name' => 'Veg Thali', 'catalog_category_id' => $thali->id]);
+        $this->product(['name' => 'Veg Poha', 'catalog_category_id' => $breakfast->id]);
+        $this->product(['name' => 'Lassi']);
+
+        $this->get($this->menuUrl())
+            ->assertOk()
+            ->assertSeeInOrder(['Breakfast', 'Veg Poha', 'Thali', 'Veg Thali', 'Aur items', 'Lassi']);
     }
 
     public function test_offers_to_repeat_the_last_order_with_dishes_still_on_the_menu(): void
