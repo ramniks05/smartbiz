@@ -160,6 +160,50 @@ class WelcomeCustomerTest extends TestCase
             && str_contains($request['message_body'], 'abhi naye orders nahi le raha'));
     }
 
+    public function test_a_message_about_an_open_order_goes_to_the_shop_tagged_with_the_order(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => '918851613806']);
+        $customer = Customer::factory()->for($this->vendor)->create(['phone_number' => self::CUSTOMER_PHONE]);
+        $order = Order::factory()->for($customer)->create(['order_number' => 8, 'customer_name' => 'Ramnik', 'status' => OrderStatus::Accepted]);
+        $event = $this->customerMessage('Bhaiya kitna time lagega?');
+
+        WelcomeCustomer::dispatchSync($event);
+        WelcomeCustomer::dispatchSync($this->customerMessage('Gate no. 2 par aana'));
+
+        $this->assertSame($order->id, $event->fresh()->order_id);
+        Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '918851613806'
+            && str_starts_with($request['message_body'], '💬 *Order #8 · Ramnik*')
+            && str_contains($request['message_body'], 'Bhaiya kitna time lagega?'));
+        $receipts = OutboundMessage::where('recipient_phone_number', self::CUSTOMER_PHONE)->get();
+        $this->assertCount(1, $receipts);
+        $this->assertStringContainsString('Neekita Cloud Kitchen* ko bhej diya', $receipts->sole()->body);
+        $this->assertSame(3, OutboundMessage::where('order_id', $order->id)->count());
+    }
+
+    public function test_an_ok_about_an_open_order_needs_no_reply(): void
+    {
+        $this->addDish();
+        $customer = Customer::factory()->for($this->vendor)->create(['phone_number' => self::CUSTOMER_PHONE]);
+        Order::factory()->for($customer)->create(['status' => OrderStatus::Ready]);
+
+        WelcomeCustomer::dispatchSync($this->customerMessage('Ok thanks 👍'));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_a_message_after_the_order_is_finished_gets_the_order_link(): void
+    {
+        $this->addDish();
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => '918851613806']);
+        $customer = Customer::factory()->for($this->vendor)->create(['phone_number' => self::CUSTOMER_PHONE]);
+        Order::factory()->for($customer)->create(['status' => OrderStatus::Completed]);
+
+        WelcomeCustomer::dispatchSync($this->customerMessage('Kal ke liye order karna hai'));
+
+        Http::assertSent(fn (Request $request): bool => ($request['interactive_type'] ?? null) === 'cta_url');
+        Http::assertNotSent(fn (Request $request): bool => $request['phone_number'] === '918851613806');
+    }
+
     public function test_tells_the_customer_when_the_menu_is_empty(): void
     {
         WelcomeCustomer::dispatchSync($this->customerMessage());

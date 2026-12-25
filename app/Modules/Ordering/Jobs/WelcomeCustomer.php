@@ -9,12 +9,14 @@ use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Models\Customer;
 use App\Modules\Ordering\Models\Order;
 use App\Modules\Ordering\Services\OrderButtons;
+use App\Modules\Ordering\Services\OrderConversation;
 use App\Modules\Ordering\Services\OrderMessages;
 use App\Modules\Ordering\Services\StorefrontLink;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\VendorMember;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
 use App\Modules\WhatsApp\Models\InboundEvent;
+use App\Modules\WhatsApp\Models\OutboundMessage;
 use App\Modules\WhatsApp\Services\VendorMessenger;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -22,8 +24,9 @@ use Illuminate\Support\Str;
 
 /**
  * Answers a customer's message: cancels an order they tap "Order cancel" on,
- * gives the status of their latest order when they ask for it, otherwise
- * sends the shop's order link. A customer who keeps typing
+ * gives the status of their latest order when they ask for it, passes any
+ * other message about an open order on to the shop, otherwise sends the
+ * shop's order link. A customer who keeps typing
  * gets the link at most once every few minutes, unless they tap "Naya order".
  */
 class WelcomeCustomer implements ShouldQueue
@@ -32,11 +35,13 @@ class WelcomeCustomer implements ShouldQueue
 
     public const LINK_COOLDOWN_MINUTES = 3;
 
+    private const NOTE_RECEIPT_MINUTES = 10;
+
     public int $tries = 1;
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, StorefrontLink $storefrontLink, OrderButtons $buttons, OrderMessages $messages, ChangeOrderStatus $changeOrderStatus): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, StorefrontLink $storefrontLink, OrderButtons $buttons, OrderMessages $messages, ChangeOrderStatus $changeOrderStatus, OrderConversation $conversation): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -45,7 +50,7 @@ class WelcomeCustomer implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $storefrontLink, $buttons, $messages, $changeOrderStatus): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $storefrontLink, $buttons, $messages, $changeOrderStatus, $conversation): void {
             $customer = Customer::query()->firstOrNew(['phone_number' => $event->sender_phone_number]);
             $customer->name ??= $event->sender_name;
             $customer->last_message_at = now();
@@ -64,12 +69,26 @@ class WelcomeCustomer implements ShouldQueue
 
             if ($asksForStatus && $latestOrder !== null) {
                 $customer->save();
-                $messenger->sendInteractive($vendor, $customer->phone_number, $buttons->forCustomer($latestOrder, $messages->statusForCustomer($latestOrder, $vendor)), $event);
+                $messenger->sendInteractive($vendor, $customer->phone_number, $buttons->forCustomer($latestOrder, $messages->statusForCustomer($latestOrder, $vendor)), $event, $latestOrder->id);
 
                 return;
             }
 
             $wantsNewOrder = $buttons->isCustomerButton($event->body, OrderButtons::CUSTOMER_NEW_ORDER);
+            $hasOpenOrder = $latestOrder !== null && in_array($latestOrder->status, OrderStatus::open(), true);
+
+            if (! $wantsNewOrder && $hasOpenOrder && $conversation->isNoteForShop($event->body, $vendor->shop_code)) {
+                $customer->save();
+                $this->forwardNote($latestOrder, $messages, $messenger);
+
+                return;
+            }
+
+            if (! $wantsNewOrder && $hasOpenOrder && $conversation->isAcknowledgement($event->body)) {
+                $customer->save();
+
+                return;
+            }
 
             if (! $wantsNewOrder && $customer->order_link_sent_at?->gt(now()->subMinutes(self::LINK_COOLDOWN_MINUTES))) {
                 $customer->save();
@@ -105,6 +124,33 @@ class WelcomeCustomer implements ShouldQueue
     }
 
     /**
+     * Passes the customer's message to the shop's order handlers, tagged with
+     * the order, and tells the customer once in a while that it went through.
+     */
+    private function forwardNote(Order $order, OrderMessages $messages, VendorMessenger $messenger): void
+    {
+        $event = $this->event;
+        $vendor = $event->vendor;
+
+        $event->update(['order_id' => $order->id]);
+
+        foreach (VendorMember::query()->handlesOrders()->pluck('phone_number')->unique() as $phoneNumber) {
+            $messenger->sendText($vendor, $phoneNumber, $messages->customerNoteForOwner($order, (string) $event->body), orderId: $order->id);
+        }
+
+        $recentlyTold = OutboundMessage::query()
+            ->where('order_id', $order->id)
+            ->where('recipient_phone_number', $event->sender_phone_number)
+            ->where('body', 'like', OrderConversation::NOTE_FORWARDED_PREFIX.'%')
+            ->where('created_at', '>=', now()->subMinutes(self::NOTE_RECEIPT_MINUTES))
+            ->exists();
+
+        if (! $recentlyTold) {
+            $messenger->sendText($vendor, $event->sender_phone_number, $messages->noteForwardedForCustomer($vendor), $event, $order->id);
+        }
+    }
+
+    /**
      * A customer may cancel only until the shop accepts; the shop's order
      * handlers are told so nobody cooks it.
      */
@@ -118,7 +164,7 @@ class WelcomeCustomer implements ShouldQueue
         }
 
         if ($order->status !== OrderStatus::Placed) {
-            $messenger->sendText($vendor, $customer->phone_number, $messages->cannotCancelForCustomer($order, $vendor), $this->event);
+            $messenger->sendText($vendor, $customer->phone_number, $messages->cannotCancelForCustomer($order, $vendor), $this->event, $order->id);
 
             return;
         }
@@ -126,7 +172,7 @@ class WelcomeCustomer implements ShouldQueue
         $changeOrderStatus->handle($order, OrderStatus::Cancelled, $customer);
 
         foreach (VendorMember::query()->handlesOrders()->pluck('phone_number')->unique() as $phoneNumber) {
-            $messenger->sendText($vendor, $phoneNumber, $messages->cancelledByCustomerForOwner($order));
+            $messenger->sendText($vendor, $phoneNumber, $messages->cancelledByCustomerForOwner($order), orderId: $order->id);
         }
     }
 }

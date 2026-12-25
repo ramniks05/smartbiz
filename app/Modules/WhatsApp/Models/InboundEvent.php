@@ -2,6 +2,7 @@
 
 namespace App\Modules\WhatsApp\Models;
 
+use App\Modules\Ordering\Models\Order;
 use App\Modules\Vendor\Enums\ChannelType;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\WhatsApp\Enums\InboundEventType;
@@ -34,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'delivery_status',
     'payload',
     'vendor_id',
+    'order_id',
     'channel_type',
     'sender_role',
     'routing_outcome',
@@ -47,6 +49,17 @@ class InboundEvent extends Model
     public function vendor(): BelongsTo
     {
         return $this->belongsTo(Vendor::class);
+    }
+
+    /**
+     * The order this message was about, once known (a customer's note or a
+     * member's reply to an order message).
+     *
+     * @return BelongsTo<Order, $this>
+     */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 
     /**

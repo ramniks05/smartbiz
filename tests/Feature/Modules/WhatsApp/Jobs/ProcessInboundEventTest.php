@@ -9,8 +9,11 @@ use App\Modules\Assistant\Jobs\ReplyToMember;
 use App\Modules\Assistant\Jobs\SendOwnerMenu;
 use App\Modules\Assistant\Services\MenuPhotoDraft;
 use App\Modules\Assistant\Services\OwnerMenu;
+use App\Modules\Ordering\Jobs\ForwardReplyToCustomer;
 use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
+use App\Modules\Ordering\Models\Customer;
+use App\Modules\Ordering\Models\Order;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorChannel;
 use App\Modules\Vendor\Models\VendorMember;
@@ -19,6 +22,7 @@ use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Jobs\ProcessInboundEvent;
 use App\Modules\WhatsApp\Models\InboundEvent;
+use App\Modules\WhatsApp\Models\OutboundMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -38,7 +42,7 @@ class ProcessInboundEventTest extends TestCase
         parent::setUp();
 
         config(['smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID]);
-        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class, ReadMenuPhoto::class, HandleMenuPhotoDraft::class]);
+        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class, ReadMenuPhoto::class, HandleMenuPhotoDraft::class, ForwardReplyToCustomer::class]);
 
         $this->vendor = Vendor::factory()->create();
         VendorChannel::factory()->for($this->vendor)->create();
@@ -128,6 +132,25 @@ class ProcessInboundEventTest extends TestCase
         Queue::assertPushed(ReadMenuPhoto::class, fn (ReadMenuPhoto $job): bool => $job->event->is($photo));
         Queue::assertPushed(HandleMenuPhotoDraft::class, fn (HandleMenuPhotoDraft $job): bool => $job->button === MenuPhotoDraft::CONFIRM);
         Queue::assertNotPushed(ReplyToMember::class);
+    }
+
+    public function test_a_swipe_reply_is_tied_to_the_order_of_the_message_replied_to(): void
+    {
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $order = Order::factory()->for(Customer::factory()->for($this->vendor))->create(['order_number' => 8]);
+        foreach (['wamid.note' => "💬 *Order #8 · Ramnik*\nKitna time?", 'wamid.alert' => '🛎️ Naya order #8'] as $messageId => $body) {
+            OutboundMessage::create(['vendor_id' => $this->vendor->id, 'order_id' => $order->id, 'recipient_phone_number' => self::SENDER, 'body' => $body, 'whatsapp_message_id' => $messageId, 'delivery_status' => 'read']);
+        }
+        $replyToNote = $this->message('10 min');
+        $replyToNote->update(['replied_to_message_id' => 'wamid.note']);
+        $replyToAlert = $this->message('Paneer khatam hai, customer ko bolo');
+        $replyToAlert->update(['replied_to_message_id' => 'wamid.alert']);
+
+        ProcessInboundEvent::dispatchSync($replyToNote);
+        ProcessInboundEvent::dispatchSync($replyToAlert);
+
+        Queue::assertPushed(ForwardReplyToCustomer::class, fn (ForwardReplyToCustomer $job): bool => $job->event->is($replyToNote));
+        Queue::assertPushed(ReplyToMember::class, fn (ReplyToMember $job): bool => $job->prompt === '[Reply to the message about order #8] Paneer khatam hai, customer ko bolo');
     }
 
     public function test_welcomes_a_customer_instead_of_queuing_an_assistant_reply(): void

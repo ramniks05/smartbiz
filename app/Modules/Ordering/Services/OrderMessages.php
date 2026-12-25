@@ -8,6 +8,7 @@ use App\Modules\Ordering\Models\Order;
 use App\Modules\Ordering\Models\OrderItem;
 use App\Modules\Shared\Support\Money;
 use App\Modules\Vendor\Models\Vendor;
+use Illuminate\Support\Str;
 
 /**
  * The WhatsApp texts customers and shop owners receive about orders.
@@ -43,6 +44,29 @@ class OrderMessages
             ...($order->notes !== null ? ["Note: {$order->notes}"] : []),
             'Payment: Cash on Delivery',
         ]);
+    }
+
+    /**
+     * A customer's message about their open order, passed on to the shop.
+     */
+    public function customerNoteForOwner(Order $order, string $note): string
+    {
+        return implode("\n", [
+            OrderConversation::CUSTOMER_NOTE_PREFIX."*Order #{$order->order_number} · {$order->customer_name}*",
+            Str::limit(trim($note), 900),
+            '',
+            '↩️ Jawab dene ke liye is message par swipe karke reply kijiye, jawab customer ko jayega.',
+        ]);
+    }
+
+    public function shopMessageForCustomer(Order $order, Vendor $vendor, string $message): string
+    {
+        return "🏪 *{$vendor->business_name}* · Order #{$order->order_number}\n".Str::limit(trim($message), 900);
+    }
+
+    public function noteForwardedForCustomer(Vendor $vendor): string
+    {
+        return OrderConversation::NOTE_FORWARDED_PREFIX." *{$vendor->business_name}* ko bhej diya hai. Jawab yahin aayega.";
     }
 
     public function cancelledByCustomerForOwner(Order $order): string

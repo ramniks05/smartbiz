@@ -5,6 +5,7 @@ namespace App\Modules\Ordering\Services;
 use App\Modules\Ordering\Enums\Fulfilment;
 use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Models\Order;
+use App\Modules\Shared\Support\Money;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
 use Illuminate\Support\Str;
 
@@ -51,23 +52,48 @@ class OrderButtons
     }
 
     /**
-     * @return array{order_number: int, status: OrderStatus}|null
+     * A tapped or typed order action: "✅ Accept #12", "accept 12", or just
+     * "accept", whose order then comes from a swipe-reply or is asked for.
+     *
+     * @return array{order_number: int|null, status: OrderStatus}|null
      */
     public function parseOwnerAction(string $text): ?array
     {
         $words = implode('|', array_map(fn (array $action): string => preg_quote($action[1], '/'), self::OWNER_ACTIONS));
 
-        if (! preg_match('/^\W*('.$words.')\s*#(\d+)\s*$/iu', trim($text), $matches)) {
+        if (! preg_match('/^\W*('.$words.')(?:\s*#?\s*(\d+))?\s*$/iu', trim($text), $matches)) {
             return null;
         }
 
         foreach (self::OWNER_ACTIONS as $status => [, $word]) {
             if (strcasecmp($word, $matches[1]) === 0) {
-                return ['order_number' => (int) $matches[2], 'status' => OrderStatus::from($status)];
+                return ['order_number' => isset($matches[2]) ? (int) $matches[2] : null, 'status' => OrderStatus::from($status)];
             }
         }
 
         return null;
+    }
+
+    /**
+     * Asks which order an action without a number is for: one button per
+     * order when they fit, otherwise the orders to type a number for.
+     *
+     * @param  list<Order>  $orders
+     */
+    public function whichOrder(array $orders, OrderStatus $status): InteractiveMessage|string
+    {
+        [, $word] = self::OWNER_ACTIONS[$status->value];
+        $lines = array_map(
+            fn (Order $order): string => "• *#{$order->order_number}* {$order->customer_name} · ".Money::format($order->total_paise).' · '.$order->status->label(),
+            $orders,
+        );
+        $question = "Kaunsa order *{$word}* karna hai?\n".implode("\n", $lines);
+
+        if (count($orders) <= self::MAX_BUTTONS) {
+            return InteractiveMessage::buttons(Str::limit($question, self::MAX_BODY_LENGTH), array_map(fn (Order $order): string => $this->ownerTitle($order, $status), $orders));
+        }
+
+        return Str::limit($question, self::MAX_BODY_LENGTH)."\n\nNumber ke saath likhiye, jaise: *{$word} {$orders[0]->order_number}*, ya order wale message par swipe karke *{$word}* likhiye.";
     }
 
     /**

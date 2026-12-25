@@ -25,6 +25,6 @@ class NotifyOrderStatusChanged implements ShouldQueue
     {
         $vendor = $this->order->vendor;
 
-        $messenger->sendInteractive($vendor, $this->order->customer_phone_number, $buttons->forCustomer($this->order, $messages->statusForCustomer($this->order, $vendor, $this->reason)));
+        $messenger->sendInteractive($vendor, $this->order->customer_phone_number, $buttons->forCustomer($this->order, $messages->statusForCustomer($this->order, $vendor, $this->reason)), orderId: $this->order->id);
     }
 }

@@ -9,9 +9,11 @@ use App\Modules\Assistant\Jobs\ReplyToMember;
 use App\Modules\Assistant\Jobs\SendOwnerMenu;
 use App\Modules\Assistant\Services\MenuPhotoDraft;
 use App\Modules\Assistant\Services\OwnerMenu;
+use App\Modules\Ordering\Jobs\ForwardReplyToCustomer;
 use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
 use App\Modules\Ordering\Services\OrderButtons;
+use App\Modules\Ordering\Services\OrderConversation;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Models\InboundEvent;
@@ -32,7 +34,7 @@ class ProcessInboundEvent implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(InboundMessageRouter $router, OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft): void
+    public function handle(InboundMessageRouter $router, OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft, OrderConversation $orderConversation): void
     {
         if ($this->event->processed_at !== null) {
             return;
@@ -53,7 +55,7 @@ class ProcessInboundEvent implements ShouldQueue
         }
 
         if ($route->senderRole === SenderRole::Member) {
-            $this->answerMember($ownerMenu, $orderButtons, $menuPhotoDraft);
+            $this->answerMember($ownerMenu, $orderButtons, $menuPhotoDraft, $orderConversation);
         }
 
         if ($route->senderRole === SenderRole::Customer) {
@@ -62,10 +64,12 @@ class ProcessInboundEvent implements ShouldQueue
     }
 
     /**
-     * Menu photos, order buttons, the stock list and the shop link are handled directly;
+     * Menu photos, order buttons, the stock list, the shop link and replies to a
+     * customer's message are handled directly; a reply to another order message
+     * goes to the AI with that order named;
      * other options and free text go to the AI assistant.
      */
-    private function answerMember(OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft): void
+    private function answerMember(OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft, OrderConversation $orderConversation): void
     {
         $event = $this->event;
 
@@ -81,6 +85,10 @@ class ProcessInboundEvent implements ShouldQueue
             HandleOrderAction::dispatch($event);
         } elseif ($isStockTap || in_array($option, [OwnerMenu::STOCK, OwnerMenu::SHARE, OwnerMenu::PENDING], true)) {
             HandleOwnerOption::dispatch($event, $option);
+        } elseif ($event->body !== null && ($repliedMessage = $orderConversation->repliedMessage($event)) !== null) {
+            $orderConversation->isCustomerNote($repliedMessage)
+                ? ForwardReplyToCustomer::dispatch($event)
+                : ReplyToMember::dispatch($event, "[Reply to the message about order #{$repliedMessage->order?->order_number}] {$event->body}");
         } elseif (($prompt = $ownerMenu->promptFor($event->interactive_reply_id, $event->body)) !== null) {
             ReplyToMember::dispatch($event, $prompt);
         } elseif ($ownerMenu->isGreeting($event->body)) {

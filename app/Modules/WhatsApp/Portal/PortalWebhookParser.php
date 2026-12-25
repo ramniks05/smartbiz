@@ -38,7 +38,7 @@ class PortalWebhookParser
             'sender_phone_number' => $this->senderPhone($payload['contact']['phone_number'] ?? null),
             'sender_name' => $this->senderName($payload['contact'] ?? []),
             'portal_contact_uid' => $payload['contact']['uid'] ?? null,
-            'replied_to_message_id' => $message['replied_to_whatsapp_message_id'] ?? null,
+            'replied_to_message_id' => $this->stringOrNull($message['replied_to_whatsapp_message_id'] ?? data_get($metaValue, 'messages.0.context.id')),
             'body' => $this->stringOrNull($message['body'] ?? null) ?? ($isNewMessage ? $this->interactiveReplyTitle(data_get($metaValue, 'messages.0', [])) : null),
             'interactive_reply_id' => $isNewMessage ? $this->interactiveReplyId(data_get($metaValue, 'messages.0', [])) : null,
             'media' => is_array($message['media'] ?? null) && ($message['media']['type'] ?? null) !== null ? $message['media'] : null,

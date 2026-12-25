@@ -32,7 +32,7 @@ class NotifyOrderPlaced implements ShouldQueue
         $vendor = $order->vendor;
 
         $tenantContext->run($vendor, function () use ($order, $vendor, $messenger, $messages, $buttons): void {
-            $messenger->sendInteractive($vendor, $order->customer_phone_number, $buttons->forCustomer($order, $messages->placedForCustomer($order, $vendor)));
+            $messenger->sendInteractive($vendor, $order->customer_phone_number, $buttons->forCustomer($order, $messages->placedForCustomer($order, $vendor)), orderId: $order->id);
 
             $staffPhoneNumbers = VendorMember::query()->handlesOrders()->pluck('phone_number')->unique();
 
@@ -42,8 +42,8 @@ class NotifyOrderPlaced implements ShouldQueue
 
             foreach ($staffPhoneNumbers as $phoneNumber) {
                 $alert === null
-                    ? $messenger->sendText($vendor, $phoneNumber, $alertText)
-                    : $messenger->sendInteractiveOrTemplate($vendor, $phoneNumber, $alert, $template);
+                    ? $messenger->sendText($vendor, $phoneNumber, $alertText, orderId: $order->id)
+                    : $messenger->sendInteractiveOrTemplate($vendor, $phoneNumber, $alert, $template, $order->id);
             }
         });
     }

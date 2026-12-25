@@ -34,15 +34,15 @@ class VendorMessenger
         private WhatsAppSender $sender,
     ) {}
 
-    public function sendText(Vendor $vendor, string $toPhoneNumber, string $body, ?InboundEvent $inResponseTo = null): ?OutboundMessage
+    public function sendText(Vendor $vendor, string $toPhoneNumber, string $body, ?InboundEvent $inResponseTo = null, ?int $orderId = null): ?OutboundMessage
     {
-        return $this->send($vendor, $toPhoneNumber, $body, $inResponseTo,
+        return $this->send($vendor, $toPhoneNumber, $body, $inResponseTo, $orderId,
             fn (PortalCredentials $credentials): array => $this->sender->sendText($credentials, $toPhoneNumber, $body));
     }
 
-    public function sendInteractive(Vendor $vendor, string $toPhoneNumber, InteractiveMessage $message, ?InboundEvent $inResponseTo = null): ?OutboundMessage
+    public function sendInteractive(Vendor $vendor, string $toPhoneNumber, InteractiveMessage $message, ?InboundEvent $inResponseTo = null, ?int $orderId = null): ?OutboundMessage
     {
-        return $this->send($vendor, $toPhoneNumber, $message->body, $inResponseTo,
+        return $this->send($vendor, $toPhoneNumber, $message->body, $inResponseTo, $orderId,
             fn (PortalCredentials $credentials): array => $this->sender->sendInteractive($credentials, $toPhoneNumber, $message));
     }
 
@@ -51,13 +51,13 @@ class VendorMessenger
      * the last 24 hours (WhatsApp delivers nothing else), otherwise the
      * approved template, when there is one.
      */
-    public function sendInteractiveOrTemplate(Vendor $vendor, string $toPhoneNumber, InteractiveMessage $message, ?TemplateMessage $template): ?OutboundMessage
+    public function sendInteractiveOrTemplate(Vendor $vendor, string $toPhoneNumber, InteractiveMessage $message, ?TemplateMessage $template, ?int $orderId = null): ?OutboundMessage
     {
         if ($template === null || $this->wroteRecently($vendor, $toPhoneNumber)) {
-            return $this->sendInteractive($vendor, $toPhoneNumber, $message);
+            return $this->sendInteractive($vendor, $toPhoneNumber, $message, orderId: $orderId);
         }
 
-        return $this->send($vendor, $toPhoneNumber, "[template {$template->name}] {$message->body}", null,
+        return $this->send($vendor, $toPhoneNumber, "[template {$template->name}] {$message->body}", null, $orderId,
             fn (PortalCredentials $credentials): array => $this->sender->sendTemplate($credentials, $toPhoneNumber, $template));
     }
 
@@ -77,9 +77,9 @@ class VendorMessenger
     /**
      * @param  Closure(PortalCredentials): array<string, mixed>  $deliver
      */
-    private function send(Vendor $vendor, string $toPhoneNumber, string $body, ?InboundEvent $inResponseTo, Closure $deliver): ?OutboundMessage
+    private function send(Vendor $vendor, string $toPhoneNumber, string $body, ?InboundEvent $inResponseTo, ?int $orderId, Closure $deliver): ?OutboundMessage
     {
-        return $this->tenantContext->run($vendor, function () use ($vendor, $toPhoneNumber, $body, $inResponseTo, $deliver): ?OutboundMessage {
+        return $this->tenantContext->run($vendor, function () use ($vendor, $toPhoneNumber, $body, $inResponseTo, $orderId, $deliver): ?OutboundMessage {
             $channel = $this->channelFor($inResponseTo?->channel_type);
 
             if ($channel === null) {
@@ -89,6 +89,7 @@ class VendorMessenger
             $outboundMessage = OutboundMessage::create([
                 'vendor_id' => $vendor->id,
                 'inbound_event_id' => $inResponseTo?->id,
+                'order_id' => $orderId,
                 'recipient_phone_number' => $toPhoneNumber,
                 'body' => $body,
                 'delivery_status' => 'pending',

@@ -240,7 +240,7 @@ class HandleOwnerOption implements ShouldQueue
             $alert = $orderButtons->forOwner($order, $orderMessages->placedForOwner($order));
 
             if ($alert !== null) {
-                $messenger->sendInteractive($vendor, $this->event->sender_phone_number, $alert, $this->event);
+                $messenger->sendInteractive($vendor, $this->event->sender_phone_number, $alert, $this->event, $order->id);
             }
         }
     }

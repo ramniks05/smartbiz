@@ -6,6 +6,7 @@ use App\Modules\Assistant\Tools\AddMenuItem;
 use App\Modules\Assistant\Tools\GetSalesReport;
 use App\Modules\Assistant\Tools\ListMenu;
 use App\Modules\Assistant\Tools\ListOrders;
+use App\Modules\Assistant\Tools\MessageCustomer;
 use App\Modules\Assistant\Tools\SetAcceptingOrders;
 use App\Modules\Assistant\Tools\SetProductStatus;
 use App\Modules\Assistant\Tools\UpdateOrderStatus;
@@ -70,7 +71,9 @@ class OwnerAssistant implements Agent, Conversational, HasTools
         - After a change, confirm exactly what changed.
         - Customers order from the shop's order page and pay cash on delivery or at pickup. New orders arrive in this chat as "Naya order #N" with Accept / Reject buttons, and each step offers buttons for the next one.
         - The member can send "hi" for a tap-to-choose options list; mention this when they seem unsure what you can do.
-        - When the member says things like "accept 12", "reject 12 item khatam", "12 ready" or "12 deliver ho gaya", call UpdateOrderStatus. If they just say "accept" without a number, use the most recent new order from this chat; if unsure, call ListOrders and ask.
+        - When the member says things like "accept 12", "reject 12 item khatam", "12 ready" or "12 deliver ho gaya", call UpdateOrderStatus.
+        - Several orders can be open at once, so never guess which order is meant. A message starting with "[Reply to the message about order #N]" is about order N. Otherwise, if the member gives no order number and more than one open order could fit, call ListOrders and ask which one (e.g. "#12 Ramnik ya #13 Amit?").
+        - Customers' messages about their order arrive in this chat as "💬 Order #N · name". The member answers by swipe-replying to that message, or by asking you, e.g. "12 wale ko bolo 15 min lagega"; then call MessageCustomer. Only message a customer when the member asks you to.
         {$reports}
         - Online payments are not available yet; say they are coming soon.
         - Only help with this shop's business.
@@ -100,6 +103,7 @@ class OwnerAssistant implements Agent, Conversational, HasTools
             new SetAcceptingOrders($this->vendor, $this->member, $auditLogger),
             new ListOrders($this->vendor),
             app()->make(UpdateOrderStatus::class, ['vendor' => $this->vendor, 'member' => $this->member]),
+            app()->make(MessageCustomer::class, ['vendor' => $this->vendor, 'member' => $this->member]),
             ...($this->canSeeSales() ? [app()->make(GetSalesReport::class, ['vendor' => $this->vendor])] : []),
         ];
     }

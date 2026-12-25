@@ -19,6 +19,7 @@ use App\Modules\WhatsApp\Enums\InboundEventType;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Models\InboundEvent;
+use App\Modules\WhatsApp\Models\OutboundMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -54,12 +55,13 @@ class HandleOrderActionTest extends TestCase
         $this->order = Order::factory()->for(Customer::factory()->for($this->vendor))->create(['order_number' => 12]);
     }
 
-    private function tap(string $text, string $phoneNumber = self::OWNER_PHONE): void
+    private function tap(string $text, string $phoneNumber = self::OWNER_PHONE, ?string $repliedToMessageId = null): void
     {
         HandleOrderAction::dispatchSync(InboundEvent::create([
             'event_type' => InboundEventType::Message,
             'whatsapp_message_id' => 'wamid.'.fake()->uuid(),
             'sender_phone_number' => $phoneNumber,
+            'replied_to_message_id' => $repliedToMessageId,
             'body' => $text,
             'payload' => [],
             'vendor_id' => $this->vendor->id,
@@ -131,6 +133,53 @@ class HandleOrderActionTest extends TestCase
         Http::assertNothingSent();
     }
 
+    private function secondOrder(): Order
+    {
+        return Order::factory()->for(Customer::factory()->for($this->vendor))->create(['order_number' => 13, 'customer_name' => 'Amit', 'placed_at' => now()->addMinute()]);
+    }
+
+    public function test_an_action_without_a_number_asks_which_order_when_several_fit(): void
+    {
+        $this->secondOrder();
+
+        $this->tap('accept');
+
+        $this->assertSame(OrderStatus::Placed, $this->order->fresh()->status);
+        Queue::assertNothingPushed();
+        Http::assertSent(fn (Request $request): bool => $request['buttons'] === ['1' => '✅ Accept #12', '2' => '✅ Accept #13']
+            && str_contains($request['body_text'], 'Kaunsa order *Accept* karna hai?')
+            && str_contains($request['body_text'], '#13* Amit'));
+    }
+
+    public function test_an_action_without_a_number_applies_to_the_only_order_it_fits(): void
+    {
+        $this->secondOrder()->update(['status' => OrderStatus::Accepted]);
+
+        $this->tap('Accept');
+
+        $this->assertSame(OrderStatus::Accepted, $this->order->fresh()->status);
+    }
+
+    public function test_a_swipe_reply_to_an_order_message_applies_to_that_order(): void
+    {
+        $second = $this->secondOrder();
+        OutboundMessage::create([
+            'vendor_id' => $this->vendor->id,
+            'order_id' => $second->id,
+            'recipient_phone_number' => self::OWNER_PHONE,
+            'body' => '🛎️ Naya order #13',
+            'whatsapp_message_id' => 'wamid.alert-13',
+            'delivery_status' => 'delivered',
+        ]);
+
+        $this->tap('accept', repliedToMessageId: 'wamid.alert-13');
+
+        $this->assertSame(OrderStatus::Accepted, $second->fresh()->status);
+        $this->assertSame(OrderStatus::Placed, $this->order->fresh()->status);
+        $this->assertSame($second->id, InboundEvent::sole()->order_id);
+        $this->assertSame($second->id, OutboundMessage::latest('id')->first()->order_id);
+    }
+
     public function test_reads_button_titles_and_typed_shortcuts(): void
     {
         $buttons = app(OrderButtons::class);
@@ -138,6 +187,8 @@ class HandleOrderActionTest extends TestCase
         $this->assertSame(['order_number' => 12, 'status' => OrderStatus::Accepted], $buttons->parseOwnerAction('✅ Accept #12'));
         $this->assertSame(['order_number' => 7, 'status' => OrderStatus::OutForDelivery], $buttons->parseOwnerAction('🛵 bhej diya #7'));
         $this->assertSame(['order_number' => 3, 'status' => OrderStatus::Rejected], $buttons->parseOwnerAction(' reject #3 '));
+        $this->assertSame(['order_number' => 12, 'status' => OrderStatus::Ready], $buttons->parseOwnerAction('ready 12'));
+        $this->assertSame(['order_number' => null, 'status' => OrderStatus::Completed], $buttons->parseOwnerAction('Done'));
         $this->assertNull($buttons->parseOwnerAction('accept 12 jaldi'));
         $this->assertNull($buttons->parseOwnerAction('Aaj ki sale batao'));
     }

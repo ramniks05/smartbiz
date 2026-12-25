@@ -139,6 +139,18 @@ class PortalWebhookControllerTest extends TestCase
         $this->assertSame('✅ Accept #12', InboundEvent::sole()->body);
     }
 
+    public function test_reads_the_swiped_message_from_the_meta_payload_when_the_portal_omits_it(): void
+    {
+        Queue::fake();
+
+        $this->postJson($this->webhookUrl(), $this->delivery(
+            ['body' => '10 min', 'replied_to_whatsapp_message_id' => null],
+            ['messages' => [['type' => 'text', 'context' => ['id' => 'wamid.note-8']]]],
+        ))->assertOk();
+
+        $this->assertSame('wamid.note-8', InboundEvent::sole()->replied_to_message_id);
+    }
+
     public function test_stores_media_details_of_an_image_message(): void
     {
         Queue::fake();

@@ -4,6 +4,7 @@ namespace Tests\Feature\Modules\Assistant\Tools;
 
 use App\Modules\Assistant\Tools\AddMenuItem;
 use App\Modules\Assistant\Tools\ListMenu;
+use App\Modules\Assistant\Tools\MessageCustomer;
 use App\Modules\Assistant\Tools\SetAcceptingOrders;
 use App\Modules\Assistant\Tools\SetProductStatus;
 use App\Modules\Assistant\Tools\UpdateProductPrice;
@@ -11,11 +12,17 @@ use App\Modules\Audit\Models\AuditLog;
 use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\CatalogCategory;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Ordering\Models\Customer;
+use App\Modules\Ordering\Models\Order;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
+use App\Modules\Vendor\Models\VendorChannel;
 use App\Modules\Vendor\Models\VendorMember;
+use App\Modules\WhatsApp\Models\OutboundMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Tools\Request;
 use Tests\TestCase;
 
@@ -157,6 +164,23 @@ class OwnerAssistantToolsTest extends TestCase
         $foodPreference = $schema['food_preference']->toArray();
         $this->assertSame(['veg', 'non_veg', 'egg', 'vegan'], $foodPreference['enum']);
         $this->assertArrayHasKey('spice_level', $schema);
+    }
+
+    public function test_message_customer_sends_the_shops_message_to_that_orders_customer(): void
+    {
+        config(['smartbiz.portal.base_url' => 'https://portal.test/api', 'smartbiz.portal.vendor_uid' => 'central-uid', 'smartbiz.portal.api_token' => 'central-token']);
+        Http::preventStrayRequests();
+        Http::fake(['portal.test/*' => Http::response(['result' => 'success', 'data' => ['wamid' => 'wamid.sent', 'status' => 'accepted']])]);
+        VendorChannel::factory()->for($this->vendor)->create();
+        $order = Order::factory()->for(Customer::factory()->for($this->vendor)->state(['phone_number' => '917903152429']))->create(['order_number' => 12, 'customer_name' => 'Ramnik']);
+
+        $result = app()->make(MessageCustomer::class, ['vendor' => $this->vendor, 'member' => $this->owner])
+            ->handle(new Request(['order_number' => 12, 'message' => '10 min late hoga']));
+
+        $this->assertSame('Sent to Ramnik (order #12).', (string) $result);
+        Http::assertSent(fn (HttpRequest $request): bool => $request['phone_number'] === '917903152429'
+            && str_ends_with($request['message_body'], "Order #12\n10 min late hoga"));
+        $this->assertSame($order->id, OutboundMessage::sole()->order_id);
     }
 
     public function test_set_accepting_orders_pauses_new_orders(): void

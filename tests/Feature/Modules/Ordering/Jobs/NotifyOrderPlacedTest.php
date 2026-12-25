@@ -12,6 +12,7 @@ use App\Modules\Vendor\Models\VendorChannel;
 use App\Modules\Vendor\Models\VendorMember;
 use App\Modules\WhatsApp\Enums\InboundEventType;
 use App\Modules\WhatsApp\Models\InboundEvent;
+use App\Modules\WhatsApp\Models\OutboundMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -55,6 +56,7 @@ class NotifyOrderPlacedTest extends TestCase
             && $request['buttons'] === ['1' => '✅ Accept #3', '2' => '❌ Reject #3']);
         Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '919000000001');
         Http::assertNotSent(fn (Request $request): bool => $request['phone_number'] === '919000000002');
+        $this->assertSame([$order->id], OutboundMessage::pluck('order_id')->unique()->values()->all());
     }
 
     public function test_uses_the_template_for_staff_who_have_not_written_in_24_hours(): void
