@@ -3,9 +3,7 @@
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::view('/', 'home')->name('home');
 
 Route::middleware('signed')->prefix('order')->name('storefront.')->group(function () {
     Route::get('confirmed/{order}', [StorefrontController::class, 'confirmation'])->name('confirmation');
