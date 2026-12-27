@@ -26,6 +26,7 @@ class HomePageTest extends TestCase
     {
         $this->get(route('home'))
             ->assertSee('href="https://wa.me/918368142191?text=DC1001"', escape: false)
+            ->assertDontSee('EXIT')
             ->assertSee('id="contact"', escape: false)
             ->assertSee('info@digitalcreatorss.com');
     }

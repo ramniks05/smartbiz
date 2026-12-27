@@ -2,8 +2,10 @@
     $whatsAppNumber = '918368142191';
     $whatsAppDisplay = '+91 83681 42191';
     $email = 'info@digitalcreatorss.com';
+    $demoWhatsAppNumber = $whatsAppNumber;
+    $demoWhatsAppDisplay = $whatsAppDisplay;
     $demoShopCode = 'DC1001';
-    $demoLink = "https://wa.me/{$whatsAppNumber}?text={$demoShopCode}";
+    $demoLink = "https://wa.me/{$demoWhatsAppNumber}?text={$demoShopCode}";
     $bookDemoLink = "https://wa.me/{$whatsAppNumber}?text=".rawurlencode('Book a Demo');
     $appointmentsRequestLink = "https://wa.me/{$whatsAppNumber}?text=".rawurlencode('Hi, I want DC SmartBiz AI appointment booking for my business.');
     $mainPortal = 'https://digitalcreatorss.com';
@@ -119,7 +121,6 @@
         .demo-code .label { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 255, 255, .7); font-weight: 700; }
         .demo-code .code { font-size: 44px; font-weight: 800; letter-spacing: .08em; margin: 6px 0; }
         .demo-code .to { color: rgba(255, 255, 255, .85); font-weight: 600; }
-        .demo-code .exit { margin-top: 12px; font-size: 13px; color: rgba(255, 255, 255, .7); }
 
         .soon { display: grid; grid-template-columns: 1fr 1.1fr; gap: 48px; align-items: center; background: var(--soft); border: 1px solid var(--line); border-radius: 28px; padding: 52px; }
         .soon-badge { display: inline-flex; align-items: center; gap: 8px; background: var(--mint); color: var(--green-dark); border: 1px solid #bbf7d0; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 800; }
@@ -382,8 +383,7 @@
                     <div class="demo-code">
                         <div class="label">Send this code</div>
                         <div class="code">{{ $demoShopCode }}</div>
-                        <div class="to">to {{ $whatsAppDisplay }} on WhatsApp</div>
-                        <div class="exit">Type EXIT anytime to go back to Digital Creatorss.</div>
+                        <div class="to">to {{ $demoWhatsAppDisplay }} on WhatsApp</div>
                     </div>
                 </div>
             </div>
