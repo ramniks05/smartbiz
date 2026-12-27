@@ -29,4 +29,10 @@ class HomePageTest extends TestCase
             ->assertSee('id="contact"', escape: false)
             ->assertSee('info@digitalcreatorss.com');
     }
+
+    public function test_announces_appointment_booking_as_coming_soon(): void
+    {
+        $this->get(route('home'))
+            ->assertSeeInOrder(['id="appointments"', 'Coming soon', 'Appointment booking on WhatsApp'], escape: false);
+    }
 }

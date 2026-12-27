@@ -5,6 +5,7 @@
     $demoShopCode = 'DC1001';
     $demoLink = "https://wa.me/{$whatsAppNumber}?text={$demoShopCode}";
     $bookDemoLink = "https://wa.me/{$whatsAppNumber}?text=".rawurlencode('Book a Demo');
+    $appointmentsEarlyAccessLink = "https://wa.me/{$whatsAppNumber}?text=".rawurlencode('Hi, I want early access to DC SmartBiz AI appointment booking.');
     $mainPortal = 'https://digitalcreatorss.com';
     $whatsAppPortal = 'https://whatsapp.digitalcreatorss.com';
 @endphp
@@ -120,6 +121,20 @@
         .demo-code .to { color: rgba(255, 255, 255, .85); font-weight: 600; }
         .demo-code .exit { margin-top: 12px; font-size: 13px; color: rgba(255, 255, 255, .7); }
 
+        .soon { display: grid; grid-template-columns: 1fr 1.1fr; gap: 48px; align-items: center; background: var(--soft); border: 1px solid var(--line); border-radius: 28px; padding: 52px; }
+        .soon-badge { display: inline-flex; align-items: center; gap: 8px; background: #fffbeb; color: #b45309; border: 1px solid #fde68a; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 800; }
+        .soon-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+        .soon h2 { margin-top: 14px; }
+        .soon .lead { margin-bottom: 24px; }
+        .soon-types { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+        .soon-type { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; font-weight: 700; font-size: 15px; }
+        .soon-type .icon { width: 38px; height: 38px; border-radius: 10px; background: var(--mint); color: var(--green-dark); display: grid; place-items: center; flex: none; }
+        .soon-type .icon svg { width: 20px; height: 20px; }
+        .soon-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+        .soon-list li { display: flex; gap: 10px; align-items: flex-start; color: var(--muted); font-size: 15px; }
+        .soon-list svg { width: 18px; height: 18px; color: var(--green); flex: none; margin-top: 3px; }
+        .soon-list strong { color: var(--ink); }
+
         .platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
         .platform { display: flex; flex-direction: column; gap: 12px; text-decoration: none; background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 32px; transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease; }
         .platform:hover { transform: translateY(-3px); box-shadow: 0 24px 40px -24px rgba(15, 23, 42, .3); border-color: #bbf7d0; }
@@ -164,7 +179,8 @@
             nav.links { display: none; }
             .top .btn-ghost { display: none; }
             .top .btn { margin-left: auto; }
-            .hero-inner, .split, .contact, .demo-band { grid-template-columns: 1fr; }
+            .hero-inner, .split, .contact, .demo-band, .soon { grid-template-columns: 1fr; }
+            .soon { padding: 36px 26px; }
             .hero-inner { padding: 48px 20px 64px; gap: 40px; }
             .features { grid-template-columns: 1fr 1fr; }
             .order-card { left: 12px; bottom: 12px; }
@@ -176,7 +192,7 @@
         }
         @media (max-width: 620px) {
             section { padding: 68px 0; }
-            .features, .platforms, .field-row { grid-template-columns: 1fr; }
+            .features, .platforms, .field-row, .soon-types { grid-template-columns: 1fr; }
             .lead { font-size: 17px; }
             .order-card { width: 220px; }
             .status-card { display: none; }
@@ -373,6 +389,37 @@
             </div>
         </section>
 
+        <section id="appointments" style="padding-top: 0;">
+            <div class="wrap">
+                <div class="soon">
+                    <div>
+                        <span class="soon-badge"><span class="dot"></span> Coming soon</span>
+                        <h2>Appointment booking on WhatsApp</h2>
+                        <p class="lead">Not a food business? We are bringing the same WhatsApp experience to businesses that run on appointments.</p>
+                        <ul class="soon-list">
+                            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Book from a link.</strong> Customers pick a service, date and time slot from your WhatsApp link.</span></li>
+                            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Confirm in one tap.</strong> Every booking reaches your WhatsApp with Confirm and Decline buttons.</span></li>
+                            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Automatic reminders.</strong> Customers get a reminder before their visit, so fewer people miss appointments.</span></li>
+                            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Your day by chat.</strong> Ask the AI assistant for today's bookings or block a slot when you are busy.</span></li>
+                        </ul>
+                        <div class="cta-row" style="margin-top: 26px;">
+                            <a href="{{ $appointmentsEarlyAccessLink }}" class="btn btn-primary" target="_blank" rel="noopener">Get early access</a>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="soon-types">
+                            <div class="soon-type"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></span>Salons, parlours and spas</div>
+                            <div class="soon-type"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.4-9.3-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.3 6c-2.3 4.6-9.3 9-9.3 9Z"/><path d="M12 10v4M10 12h4"/></svg></span>Clinics, doctors and dentists</div>
+                            <div class="soon-type"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg></span>Gyms, yoga and fitness trainers</div>
+                            <div class="soon-type"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg></span>Consultants, tutors and coaching</div>
+                            <div class="soon-type"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z"/></svg></span>Repair and home services</div>
+                            <div class="soon-type"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>Any business that takes bookings</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <section id="platforms" class="soft">
             <div class="wrap">
                 <div class="section-head">
@@ -444,6 +491,11 @@
                                 <option>Café</option>
                                 <option>Bakery or sweet shop</option>
                                 <option>Tiffin service</option>
+                                <option>Salon or spa (appointments)</option>
+                                <option>Clinic or doctor (appointments)</option>
+                                <option>Gym or fitness (appointments)</option>
+                                <option>Consultant or tutor (appointments)</option>
+                                <option>Repair or home services (appointments)</option>
                                 <option>Other</option>
                             </select>
                         </div>
@@ -479,6 +531,7 @@
                         <li><a href="#features">Features</a></li>
                         <li><a href="#how-it-works">How it works</a></li>
                         <li><a href="{{ $demoLink }}" target="_blank" rel="noopener">Live demo</a></li>
+                        <li><a href="#appointments">Appointments (coming soon)</a></li>
                         <li><a href="#contact">Contact us</a></li>
                     </ul>
                 </div>
