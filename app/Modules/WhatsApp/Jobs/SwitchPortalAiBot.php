@@ -19,7 +19,7 @@ class SwitchPortalAiBot implements ShouldQueue
 {
     use Queueable;
 
-    public const WELCOME_BACK = "👋 Welcome back to *Digital Creatorss*!\nType *MENU* to see our services, or ask us anything.";
+    public const WELCOME_BACK = "👋 Welcome back to *Digital Creatorss*!\nType *SERVICES* to see what we offer, or ask us anything.";
 
     public int $tries = 1;
 
