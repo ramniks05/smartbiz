@@ -7,12 +7,17 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * The shop a sender is talking to on the central number. Writing a shop code
- * opens it, and it stays open while they keep writing; after a quiet spell
- * their messages are left to the central account's own bots again.
+ * opens it, and it stays open while they keep writing; "exit" or a quiet
+ * spell hands them back to the central account's own bots.
+ *
+ * The portal's AI bot is paused for the sender while a shop talks to them,
+ * so they do not get two answers; it is remembered here until resumed.
  */
 class CentralShopSession
 {
     public const MINUTES_OPEN = 30;
+
+    public const EXIT_WORD = 'exit';
 
     public function open(string $phoneNumber, Vendor $vendor): void
     {
@@ -28,7 +33,7 @@ class CentralShopSession
         $vendor = $vendorId === null ? null : Vendor::active()->find($vendorId);
 
         if ($vendor === null) {
-            Cache::forget($this->key($phoneNumber));
+            $this->close($phoneNumber);
 
             return null;
         }
@@ -38,8 +43,43 @@ class CentralShopSession
         return $vendor;
     }
 
+    public function isOpen(string $phoneNumber): bool
+    {
+        return Cache::has($this->key($phoneNumber));
+    }
+
+    public function close(string $phoneNumber): void
+    {
+        Cache::forget($this->key($phoneNumber));
+    }
+
+    public function isExit(?string $text): bool
+    {
+        return mb_strtolower(trim((string) preg_replace('/[^\p{L}\p{N} ]/u', '', (string) $text))) === self::EXIT_WORD;
+    }
+
+    public function isPortalAiPaused(string $phoneNumber): bool
+    {
+        return Cache::has($this->portalAiKey($phoneNumber));
+    }
+
+    public function rememberPortalAiPaused(string $phoneNumber): void
+    {
+        Cache::forever($this->portalAiKey($phoneNumber), true);
+    }
+
+    public function forgetPortalAiPaused(string $phoneNumber): void
+    {
+        Cache::forget($this->portalAiKey($phoneNumber));
+    }
+
     private function key(string $phoneNumber): string
     {
         return "central-shop-session:{$phoneNumber}";
+    }
+
+    private function portalAiKey(string $phoneNumber): string
+    {
+        return "central-portal-ai-paused:{$phoneNumber}";
     }
 }

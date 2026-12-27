@@ -14,9 +14,12 @@ use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
 use App\Modules\Ordering\Services\OrderButtons;
 use App\Modules\Ordering\Services\OrderConversation;
+use App\Modules\Vendor\Enums\ChannelType;
+use App\Modules\WhatsApp\Data\InboundRoute;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Models\InboundEvent;
+use App\Modules\WhatsApp\Services\CentralShopSession;
 use App\Modules\WhatsApp\Services\InboundMessageRouter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -34,7 +37,7 @@ class ProcessInboundEvent implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(InboundMessageRouter $router, OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft, OrderConversation $orderConversation): void
+    public function handle(InboundMessageRouter $router, CentralShopSession $shopSession, OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft, OrderConversation $orderConversation): void
     {
         if ($this->event->processed_at !== null) {
             return;
@@ -50,16 +53,37 @@ class ProcessInboundEvent implements ShouldQueue
             'processed_at' => now(),
         ]);
 
-        if ($route->outcome !== RoutingOutcome::Routed) {
-            return;
-        }
-
-        if ($route->senderRole === SenderRole::Member) {
+        if ($route->outcome === RoutingOutcome::Routed && $route->senderRole === SenderRole::Member) {
             $this->answerMember($ownerMenu, $orderButtons, $menuPhotoDraft, $orderConversation);
         }
 
-        if ($route->senderRole === SenderRole::Customer) {
+        if ($route->outcome === RoutingOutcome::Routed && $route->senderRole === SenderRole::Customer) {
             WelcomeCustomer::dispatch($this->event);
+        }
+
+        $this->switchPortalAiBot($route, $shopSession);
+    }
+
+    /**
+     * On the central number the portal's AI bot pauses while a shop session is
+     * open, and resumes once the sender is back with the central account.
+     */
+    private function switchPortalAiBot(InboundRoute $route, CentralShopSession $shopSession): void
+    {
+        $phoneNumber = $this->event->sender_phone_number;
+
+        if ($route->channel !== ChannelType::Central || $phoneNumber === null) {
+            return;
+        }
+
+        $isPaused = $shopSession->isPortalAiPaused($phoneNumber);
+
+        if (! $isPaused && $route->outcome === RoutingOutcome::Routed && $shopSession->isOpen($phoneNumber)) {
+            $shopSession->rememberPortalAiPaused($phoneNumber);
+            SwitchPortalAiBot::dispatch($phoneNumber, false);
+        } elseif ($isPaused && $route->outcome === RoutingOutcome::NeedsShopSelection) {
+            $shopSession->forgetPortalAiPaused($phoneNumber);
+            SwitchPortalAiBot::dispatch($phoneNumber, true, $shopSession->isExit($this->event->body) ? null : SwitchPortalAiBot::WELCOME_BACK);
         }
     }
 

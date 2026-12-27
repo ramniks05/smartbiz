@@ -122,6 +122,19 @@ class InboundMessageRouterTest extends TestCase
         $this->assertTrue($route->vendor->is($vendor));
     }
 
+    public function test_exit_hands_the_sender_back_to_the_portal_bots(): void
+    {
+        $vendor = $this->centralVendor();
+        VendorMember::factory()->for($vendor)->owner()->create(['phone_number' => self::SENDER]);
+
+        $this->route($this->message(self::CENTRAL_NUMBER_ID, $vendor->shop_code));
+        $exit = $this->route($this->message(self::CENTRAL_NUMBER_ID, 'Exit'));
+        $next = $this->route($this->message(self::CENTRAL_NUMBER_ID, 'Hi'));
+
+        $this->assertSame(RoutingOutcome::NeedsShopSelection, $exit->outcome);
+        $this->assertSame(RoutingOutcome::NeedsShopSelection, $next->outcome);
+    }
+
     public function test_the_shop_session_closes_after_a_quiet_spell(): void
     {
         $vendor = $this->centralVendor();

@@ -33,5 +33,7 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="WHATSAPP_NEW_ORDER_TEMPLATE" value=""/>
+        <env name="PORTAL_VENDOR_UID" value=""/>
+        <env name="PORTAL_API_TOKEN" value=""/>
     </php>
 </phpunit>

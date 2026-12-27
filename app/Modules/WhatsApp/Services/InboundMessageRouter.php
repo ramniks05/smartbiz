@@ -23,8 +23,8 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * The central number is also the company's own business line, so there a
  * message reaches a shop only when it carries the shop code, follows one
- * within the open session, or replies to a message the shop sent. Anything
- * else is left to the central account's own bots.
+ * within the open session, or replies to a message the shop sent. "Exit"
+ * closes the session; anything else is left to the central account's own bots.
  */
 class InboundMessageRouter
 {
@@ -52,11 +52,18 @@ class InboundMessageRouter
             ? new Collection
             : $this->memberDirectory->activeMembershipsForPhone($event->sender_phone_number);
 
-        if ($resolution->vendor !== null && $resolution->channel === ChannelType::Central && $event->sender_phone_number !== null) {
+        $isCentral = $resolution->channel === ChannelType::Central && $event->sender_phone_number !== null;
+        $isExit = $isCentral && $resolution->vendor === null && $this->shopSession->isExit($event->body);
+
+        if ($isCentral && $resolution->vendor !== null) {
             $this->shopSession->open($event->sender_phone_number, $resolution->vendor);
         }
 
-        $vendor = $resolution->vendor ?? ($event->sender_phone_number === null
+        if ($isExit) {
+            $this->shopSession->close($event->sender_phone_number);
+        }
+
+        $vendor = $resolution->vendor ?? ($event->sender_phone_number === null || $isExit
             ? null
             : $this->shopOfRepliedMessage($event) ?? $this->shopSession->shopFor($event->sender_phone_number));
 

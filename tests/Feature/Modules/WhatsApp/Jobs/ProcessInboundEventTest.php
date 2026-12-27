@@ -21,6 +21,7 @@ use App\Modules\WhatsApp\Enums\InboundEventType;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Jobs\ProcessInboundEvent;
+use App\Modules\WhatsApp\Jobs\SwitchPortalAiBot;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Models\OutboundMessage;
 use App\Modules\WhatsApp\Services\CentralShopSession;
@@ -43,7 +44,7 @@ class ProcessInboundEventTest extends TestCase
         parent::setUp();
 
         config(['smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID]);
-        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class, ReadMenuPhoto::class, HandleMenuPhotoDraft::class, ForwardReplyToCustomer::class]);
+        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class, ReadMenuPhoto::class, HandleMenuPhotoDraft::class, ForwardReplyToCustomer::class, SwitchPortalAiBot::class]);
 
         $this->vendor = Vendor::factory()->create();
         VendorChannel::factory()->for($this->vendor)->create();
@@ -184,6 +185,35 @@ class ProcessInboundEventTest extends TestCase
         ProcessInboundEvent::dispatchSync($this->message('Our Services'));
 
         Queue::assertNothingPushed();
+    }
+
+    public function test_a_shop_code_pauses_the_portal_ai_bot_once_for_the_session(): void
+    {
+        ProcessInboundEvent::dispatchSync($this->message($this->vendor->shop_code));
+        ProcessInboundEvent::dispatchSync($this->message('Menu dikhao'));
+
+        Queue::assertPushedTimes(SwitchPortalAiBot::class, 1);
+        Queue::assertPushed(SwitchPortalAiBot::class, fn (SwitchPortalAiBot $job): bool => $job->phoneNumber === self::SENDER && ! $job->enabled);
+    }
+
+    public function test_the_portal_ai_bot_resumes_with_a_greeting_once_the_session_has_ended(): void
+    {
+        ProcessInboundEvent::dispatchSync($this->message($this->vendor->shop_code));
+        $this->travel(CentralShopSession::MINUTES_OPEN + 1)->minutes();
+        ProcessInboundEvent::dispatchSync($this->message('Hi'));
+        ProcessInboundEvent::dispatchSync($this->message('Website banwani hai'));
+
+        Queue::assertPushedTimes(SwitchPortalAiBot::class, 2);
+        Queue::assertPushed(SwitchPortalAiBot::class, fn (SwitchPortalAiBot $job): bool => $job->enabled && $job->greeting === SwitchPortalAiBot::WELCOME_BACK);
+    }
+
+    public function test_exit_resumes_the_portal_ai_bot_and_leaves_the_greeting_to_the_portal(): void
+    {
+        ProcessInboundEvent::dispatchSync($this->message($this->vendor->shop_code));
+        ProcessInboundEvent::dispatchSync($this->message('EXIT'));
+
+        Queue::assertPushed(SwitchPortalAiBot::class, fn (SwitchPortalAiBot $job): bool => $job->enabled && $job->greeting === null);
+        Queue::assertPushedTimes(WelcomeCustomer::class, 1);
     }
 
     public function test_does_not_queue_an_assistant_reply_for_a_member_message_without_text(): void

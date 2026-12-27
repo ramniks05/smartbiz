@@ -53,12 +53,14 @@ Each portal vendor account has its own UID and token. Vendors with a dedicated n
 | Method | Path | Body / query |
 | --- | --- | --- |
 | POST | `contact/create` | `phone_number` (required), `first_name`, `last_name`, `email`, `country`, `language_code`, `groups`, `custom_fields` |
-| POST | `contact/update/{phoneNumber}` | Send only fields to change (blank values may erase): `first_name`, `last_name`, `email`, `country`, `language_code`, `whatsapp_opt_out` (bool), `enable_ai_bot` (bool), `groups`, `custom_fields` |
-| GET | `contact` | `phone_number_or_email` |
+| POST | `contact/update/{phoneNumber}` | Send only fields to change (blank values may erase): `first_name`, `last_name`, `email`, `country`, `language_code`, `whatsapp_opt_out` (bool), `enable_ai_bot` (bool), `groups`, `custom_fields`. Implemented for `enable_ai_bot`: `PortalContactBots`. |
+| GET | `contact` | `phone_number_or_email`. Response `data.contact` includes `disable_ai_bot`, `disable_reply_bot`, `assigned_users__id`. |
 | GET | `contacts` | `page`, `page_size`, `search_term` |
 | POST | `contact/assign-team-member` | `phone_number`, `username_or_email` (team member), `enable_ai_bot` (1/0), `enable_reply_bot` (1/0) |
 
-The portal has its own AI bot and reply bot. Disable both for contacts handled by DC SmartBiz AI, otherwise customers receive two replies.
+The portal has its own AI bot and reply bot. On the central number DC SmartBiz pauses the contact's AI bot while a shop session is open and resumes it afterwards (`SwitchPortalAiBot`); portal bot replies with triggers `starts_with DC1` (stop AI bot) and `is Exit` (start AI bot) cover the first and last message of a session.
+
+Verified (Dec 2026): `contact/update` answers `{"result":"failed","message":"Nothing to update contact information."}` when the contact already has the requested value, and ignores `enable_reply_bot`. `contact/assign-team-member` rejects the account owner ("Team member does not exists"), so the reply bot cannot be switched per contact without a separate team member.
 
 ## Groups and labels
 
