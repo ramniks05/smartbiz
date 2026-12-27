@@ -7,8 +7,9 @@ enum RoutingOutcome: string
     case Routed = 'routed';
 
     /**
-     * The sender must choose a shop: a customer on the central number without a shop code,
-     * or a member who belongs to several shops.
+     * A message on the central number that names no shop code, follows no open
+     * shop session and replies to no shop message; the central account's own
+     * bots answer it.
      */
     case NeedsShopSelection = 'needs_shop_selection';
 

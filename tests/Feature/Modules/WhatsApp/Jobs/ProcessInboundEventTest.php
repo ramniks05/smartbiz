@@ -23,6 +23,7 @@ use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Jobs\ProcessInboundEvent;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Models\OutboundMessage;
+use App\Modules\WhatsApp\Services\CentralShopSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -60,9 +61,15 @@ class ProcessInboundEventTest extends TestCase
         ]);
     }
 
-    public function test_routes_a_member_message_and_queues_an_assistant_reply(): void
+    private function memberWhoWroteTheShopCode(): void
     {
         VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        app(CentralShopSession::class)->open(self::SENDER, $this->vendor);
+    }
+
+    public function test_routes_a_member_message_and_queues_an_assistant_reply(): void
+    {
+        $this->memberWhoWroteTheShopCode();
         $event = $this->message();
 
         ProcessInboundEvent::dispatchSync($event);
@@ -76,7 +83,7 @@ class ProcessInboundEventTest extends TestCase
 
     public function test_a_member_greeting_gets_the_options_list(): void
     {
-        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $this->memberWhoWroteTheShopCode();
 
         ProcessInboundEvent::dispatchSync($this->message('Hi'));
 
@@ -86,7 +93,7 @@ class ProcessInboundEventTest extends TestCase
 
     public function test_a_tapped_order_button_is_handled_without_the_assistant(): void
     {
-        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $this->memberWhoWroteTheShopCode();
 
         ProcessInboundEvent::dispatchSync($this->message('✅ Accept #12'));
 
@@ -96,7 +103,7 @@ class ProcessInboundEventTest extends TestCase
 
     public function test_a_tapped_option_asks_the_assistant_for_that_request(): void
     {
-        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $this->memberWhoWroteTheShopCode();
         $event = $this->message('📊 Aaj ki sale');
         $event->update(['interactive_reply_id' => 'owner:sales_today']);
 
@@ -107,7 +114,7 @@ class ProcessInboundEventTest extends TestCase
 
     public function test_menu_options_and_item_taps_are_handled_without_the_assistant(): void
     {
-        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $this->memberWhoWroteTheShopCode();
         $stockTap = $this->message('🍽️ Menu / Item khatam');
         $itemTap = $this->message('Veg Thali');
         $itemTap->update(['interactive_reply_id' => 'product:toggle:7']);
@@ -122,7 +129,7 @@ class ProcessInboundEventTest extends TestCase
 
     public function test_a_member_menu_photo_and_its_buttons_are_handled_without_the_assistant(): void
     {
-        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+        $this->memberWhoWroteTheShopCode();
         $photo = $this->message('Yeh menu add karo');
         $photo->update(['media' => ['type' => 'image', 'link' => 'https://portal.test/media/menu.jpg', 'mime_type' => 'image/jpeg']]);
 
@@ -170,9 +177,18 @@ class ProcessInboundEventTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    public function test_does_not_queue_an_assistant_reply_for_a_member_message_without_text(): void
+    public function test_leaves_a_member_who_names_no_shop_to_the_portal_bots(): void
     {
         VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::SENDER]);
+
+        ProcessInboundEvent::dispatchSync($this->message('Our Services'));
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_does_not_queue_an_assistant_reply_for_a_member_message_without_text(): void
+    {
+        $this->memberWhoWroteTheShopCode();
 
         ProcessInboundEvent::dispatchSync($this->message(null));
 

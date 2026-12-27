@@ -2,8 +2,6 @@
 
 namespace App\Modules\WhatsApp\Services;
 
-use App\Modules\Ordering\Models\Customer;
-use App\Modules\Tenancy\VendorScope;
 use App\Modules\Vendor\Enums\ChannelType;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
@@ -14,6 +12,7 @@ use App\Modules\WhatsApp\Enums\InboundEventType;
 use App\Modules\WhatsApp\Enums\RoutingOutcome;
 use App\Modules\WhatsApp\Enums\SenderRole;
 use App\Modules\WhatsApp\Models\InboundEvent;
+use App\Modules\WhatsApp\Models\OutboundMessage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -21,14 +20,18 @@ use Illuminate\Database\Eloquent\Collection;
  * Decides which shop an inbound message belongs to and whether the sender
  * is one of its verified members or a customer. Identity comes only from
  * the receiving number, a shop code in the text and verified member phones.
+ *
+ * The central number is also the company's own business line, so there a
+ * message reaches a shop only when it carries the shop code, follows one
+ * within the open session, or replies to a message the shop sent. Anything
+ * else is left to the central account's own bots.
  */
 class InboundMessageRouter
 {
-    private const RECENT_CUSTOMER_DAYS = 7;
-
     public function __construct(
         private InboundVendorResolver $vendorResolver,
         private VendorMemberDirectory $memberDirectory,
+        private CentralShopSession $shopSession,
     ) {}
 
     public function route(InboundEvent $event): InboundRoute
@@ -49,48 +52,46 @@ class InboundMessageRouter
             ? new Collection
             : $this->memberDirectory->activeMembershipsForPhone($event->sender_phone_number);
 
-        if ($resolution->vendor !== null) {
-            $isMember = $memberships->contains(fn (VendorMember $member): bool => $member->vendor_id === $resolution->vendor->id);
+        if ($resolution->vendor !== null && $resolution->channel === ChannelType::Central && $event->sender_phone_number !== null) {
+            $this->shopSession->open($event->sender_phone_number, $resolution->vendor);
+        }
 
+        $vendor = $resolution->vendor ?? ($event->sender_phone_number === null
+            ? null
+            : $this->shopOfRepliedMessage($event) ?? $this->shopSession->shopFor($event->sender_phone_number));
+
+        if ($vendor === null) {
             return new InboundRoute(
-                RoutingOutcome::Routed,
-                $resolution->channel,
-                $isMember ? SenderRole::Member : SenderRole::Customer,
-                $resolution->vendor,
+                RoutingOutcome::NeedsShopSelection,
+                ChannelType::Central,
+                $memberships->isEmpty() ? SenderRole::Customer : SenderRole::Member,
             );
         }
 
-        if ($memberships->count() === 1) {
-            return new InboundRoute(RoutingOutcome::Routed, ChannelType::Central, SenderRole::Member, $memberships->first()->vendor);
-        }
-
-        $recentShop = $memberships->isEmpty() && $event->sender_phone_number !== null
-            ? $this->recentShopOfCustomer($event->sender_phone_number)
-            : null;
-
-        if ($recentShop !== null) {
-            return new InboundRoute(RoutingOutcome::Routed, ChannelType::Central, SenderRole::Customer, $recentShop);
-        }
+        $isMember = $memberships->contains(fn (VendorMember $member): bool => $member->vendor_id === $vendor->id);
 
         return new InboundRoute(
-            RoutingOutcome::NeedsShopSelection,
-            ChannelType::Central,
-            $memberships->isEmpty() ? SenderRole::Customer : SenderRole::Member,
+            RoutingOutcome::Routed,
+            $resolution->channel,
+            $isMember ? SenderRole::Member : SenderRole::Customer,
+            $vendor,
         );
     }
 
     /**
-     * A customer who wrote to a shop recently keeps talking to it without
-     * repeating the shop code.
+     * The shop whose message the sender tapped a button on or swiped to reply to.
      */
-    private function recentShopOfCustomer(string $phoneNumber): ?Vendor
+    private function shopOfRepliedMessage(InboundEvent $event): ?Vendor
     {
-        return Customer::withoutGlobalScope(VendorScope::class)
+        if ($event->replied_to_message_id === null) {
+            return null;
+        }
+
+        return OutboundMessage::query()
             ->with('vendor')
-            ->where('phone_number', $phoneNumber)
-            ->where('last_message_at', '>=', now()->subDays(self::RECENT_CUSTOMER_DAYS))
+            ->where('whatsapp_message_id', $event->replied_to_message_id)
+            ->where('recipient_phone_number', $event->sender_phone_number)
             ->whereHas('vendor', fn (Builder $query) => $query->active())
-            ->latest('last_message_at')
             ->first()
             ?->vendor;
     }
