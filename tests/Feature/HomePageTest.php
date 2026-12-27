@@ -30,9 +30,10 @@ class HomePageTest extends TestCase
             ->assertSee('info@digitalcreatorss.com');
     }
 
-    public function test_announces_appointment_booking_as_coming_soon(): void
+    public function test_offers_appointment_booking_on_request(): void
     {
         $this->get(route('home'))
-            ->assertSeeInOrder(['id="appointments"', 'Coming soon', 'Appointment booking on WhatsApp'], escape: false);
+            ->assertSeeInOrder(['id="appointments"', 'Set up on request', 'Appointment booking on WhatsApp'], escape: false)
+            ->assertDontSee('Coming soon');
     }
 }

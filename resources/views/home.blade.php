@@ -5,7 +5,7 @@
     $demoShopCode = 'DC1001';
     $demoLink = "https://wa.me/{$whatsAppNumber}?text={$demoShopCode}";
     $bookDemoLink = "https://wa.me/{$whatsAppNumber}?text=".rawurlencode('Book a Demo');
-    $appointmentsEarlyAccessLink = "https://wa.me/{$whatsAppNumber}?text=".rawurlencode('Hi, I want early access to DC SmartBiz AI appointment booking.');
+    $appointmentsRequestLink = "https://wa.me/{$whatsAppNumber}?text=".rawurlencode('Hi, I want DC SmartBiz AI appointment booking for my business.');
     $mainPortal = 'https://digitalcreatorss.com';
     $whatsAppPortal = 'https://whatsapp.digitalcreatorss.com';
 @endphp
@@ -122,8 +122,8 @@
         .demo-code .exit { margin-top: 12px; font-size: 13px; color: rgba(255, 255, 255, .7); }
 
         .soon { display: grid; grid-template-columns: 1fr 1.1fr; gap: 48px; align-items: center; background: var(--soft); border: 1px solid var(--line); border-radius: 28px; padding: 52px; }
-        .soon-badge { display: inline-flex; align-items: center; gap: 8px; background: #fffbeb; color: #b45309; border: 1px solid #fde68a; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 800; }
-        .soon-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+        .soon-badge { display: inline-flex; align-items: center; gap: 8px; background: var(--mint); color: var(--green-dark); border: 1px solid #bbf7d0; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 800; }
+        .soon-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
         .soon h2 { margin-top: 14px; }
         .soon .lead { margin-bottom: 24px; }
         .soon-types { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
@@ -393,9 +393,9 @@
             <div class="wrap">
                 <div class="soon">
                     <div>
-                        <span class="soon-badge"><span class="dot"></span> Coming soon</span>
+                        <span class="soon-badge"><span class="dot"></span> Set up on request</span>
                         <h2>Appointment booking on WhatsApp</h2>
-                        <p class="lead">Not a food business? We are bringing the same WhatsApp experience to businesses that run on appointments.</p>
+                        <p class="lead">Not a food business? We set up the same WhatsApp experience for businesses that run on appointments, tailored to your services and timings.</p>
                         <ul class="soon-list">
                             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Book from a link.</strong> Customers pick a service, date and time slot from your WhatsApp link.</span></li>
                             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Confirm in one tap.</strong> Every booking reaches your WhatsApp with Confirm and Decline buttons.</span></li>
@@ -403,7 +403,7 @@
                             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Your day by chat.</strong> Ask the AI assistant for today's bookings or block a slot when you are busy.</span></li>
                         </ul>
                         <div class="cta-row" style="margin-top: 26px;">
-                            <a href="{{ $appointmentsEarlyAccessLink }}" class="btn btn-primary" target="_blank" rel="noopener">Get early access</a>
+                            <a href="{{ $appointmentsRequestLink }}" class="btn btn-primary" target="_blank" rel="noopener">Request appointment booking</a>
                         </div>
                     </div>
                     <div>
@@ -531,7 +531,7 @@
                         <li><a href="#features">Features</a></li>
                         <li><a href="#how-it-works">How it works</a></li>
                         <li><a href="{{ $demoLink }}" target="_blank" rel="noopener">Live demo</a></li>
-                        <li><a href="#appointments">Appointments (coming soon)</a></li>
+                        <li><a href="#appointments">Appointment booking</a></li>
                         <li><a href="#contact">Contact us</a></li>
                     </ul>
                 </div>
