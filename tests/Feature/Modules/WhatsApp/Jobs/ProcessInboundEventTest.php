@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Modules\WhatsApp\Jobs;
 
+use App\Modules\Assistant\Jobs\AskForDishPhoto;
+use App\Modules\Assistant\Jobs\AttachDishPhoto;
 use App\Modules\Assistant\Jobs\HandleMenuPhotoDraft;
 use App\Modules\Assistant\Jobs\HandleOwnerOption;
 use App\Modules\Assistant\Jobs\ReadMenuPhoto;
@@ -44,7 +46,7 @@ class ProcessInboundEventTest extends TestCase
         parent::setUp();
 
         config(['smartbiz.whatsapp.central_phone_number_id' => self::CENTRAL_NUMBER_ID]);
-        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class, ReadMenuPhoto::class, HandleMenuPhotoDraft::class, ForwardReplyToCustomer::class, SwitchPortalAiBot::class]);
+        Queue::fake([ReplyToMember::class, WelcomeCustomer::class, SendOwnerMenu::class, HandleOrderAction::class, HandleOwnerOption::class, ReadMenuPhoto::class, HandleMenuPhotoDraft::class, AttachDishPhoto::class, AskForDishPhoto::class, ForwardReplyToCustomer::class, SwitchPortalAiBot::class]);
 
         $this->vendor = Vendor::factory()->create();
         VendorChannel::factory()->for($this->vendor)->create();
@@ -140,6 +142,19 @@ class ProcessInboundEventTest extends TestCase
         Queue::assertPushed(ReadMenuPhoto::class, fn (ReadMenuPhoto $job): bool => $job->event->is($photo));
         Queue::assertPushed(HandleMenuPhotoDraft::class, fn (HandleMenuPhotoDraft $job): bool => $job->button === MenuPhotoDraft::CONFIRM);
         Queue::assertNotPushed(ReplyToMember::class);
+        Queue::assertNotPushed(AttachDishPhoto::class);
+    }
+
+    public function test_a_member_can_ask_to_set_a_dish_photo(): void
+    {
+        $this->memberWhoWroteTheShopCode();
+        $event = $this->message('Paneer Tikka ki photo');
+
+        ProcessInboundEvent::dispatchSync($event);
+
+        Queue::assertPushed(AskForDishPhoto::class, fn (AskForDishPhoto $job): bool => $job->event->is($event));
+        Queue::assertNotPushed(ReplyToMember::class);
+        Queue::assertNotPushed(ReadMenuPhoto::class);
     }
 
     public function test_a_swipe_reply_is_tied_to_the_order_of_the_message_replied_to(): void

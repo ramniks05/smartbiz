@@ -76,6 +76,14 @@ class Product extends Model
     }
 
     /**
+     * Public URL of the dish photo, or null when the shop has not added one.
+     */
+    public function imageUrl(): ?string
+    {
+        return filled($this->image_path) ? '/storage/'.$this->image_path : null;
+    }
+
+    /**
      * Section by section in the sections' order, then each dish's position;
      * dishes without a section come last.
      */

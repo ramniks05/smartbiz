@@ -50,28 +50,47 @@
 
         @php
             $unsectionedLabel = $products->contains(fn ($product) => $product->category !== null) ? 'Aur items' : 'Menu';
+            $sections = $products->groupBy(fn ($product) => $product->category?->name ?? $unsectionedLabel);
         @endphp
-        @foreach ($products->groupBy(fn ($product) => $product->category?->name ?? $unsectionedLabel) as $section => $sectionProducts)
-        <h2>{{ $section }}</h2>
+
+        @if ($sections->count() > 1)
+            <nav class="cats" aria-label="Menu sections">
+                @foreach ($sections as $section => $sectionProducts)
+                    <a href="#section-{{ $loop->index }}">{{ $section }}</a>
+                @endforeach
+            </nav>
+        @endif
+
+        @foreach ($sections as $section => $sectionProducts)
+        <h2 id="section-{{ $loop->index }}">{{ $section }}</h2>
         <div class="card">
             @foreach ($sectionProducts as $product)
                 @php
                     $isSelected = (bool) old("items.{$product->id}.selected");
                     $quantity = (int) old("items.{$product->id}.quantity", 1) ?: 1;
+                    $imageUrl = $product->imageUrl();
                 @endphp
                 <div class="item {{ $isSelected ? 'selected' : '' }}" data-price="{{ $product->price_paise }}">
                     <input type="checkbox" name="items[{{ $product->id }}][selected]" value="1" id="item-{{ $product->id }}" @checked($isSelected) aria-label="Select {{ $product->name }}">
                     <div class="item-main">
-                        <label for="item-{{ $product->id }}" class="item-name">
+                        <div class="item-name">
                             @if (isset($product->properties['food_preference']))
                                 <span class="diet {{ $product->properties['food_preference'] }}" title="{{ str_replace('_', ' ', $product->properties['food_preference']) }}"></span>
                             @endif
                             {{ $product->name }}
-                        </label>
+                        </div>
                         @if ($product->description)
                             <div class="item-desc">{{ $product->description }}</div>
                         @endif
                         <div class="item-price">{{ Money::format($product->price_paise) }}</div>
+                    </div>
+                    <div class="item-side">
+                        @if ($imageUrl)
+                            <img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy">
+                        @else
+                            <div class="item-photo placeholder" aria-hidden="true">🍽️</div>
+                        @endif
+                        <button type="button" class="add-btn" data-add="{{ $product->id }}">ADD</button>
                         <div class="stepper">
                             <button type="button" data-step="-1" aria-label="Kam karein">−</button>
                             <input type="number" inputmode="numeric" name="items[{{ $product->id }}][quantity]" value="{{ $quantity }}" min="1" max="{{ ShopOrderSettings::MAX_QUANTITY_PER_ITEM }}" aria-label="Quantity">
@@ -167,11 +186,24 @@
 
             form.addEventListener('change', refresh);
             form.addEventListener('input', refresh);
+            form.querySelectorAll('.add-btn').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    var box = document.getElementById('item-' + button.dataset.add);
+                    box.checked = true;
+                    refresh();
+                });
+            });
             form.querySelectorAll('.stepper button').forEach(function (button) {
                 button.addEventListener('click', function () {
                     var input = button.parentElement.querySelector('input');
-                    var max = parseInt(input.max, 10);
-                    input.value = Math.min(max, Math.max(1, (parseInt(input.value, 10) || 1) + parseInt(button.dataset.step, 10)));
+                    var box = button.closest('.item').querySelector('input[type=checkbox]');
+                    var next = (parseInt(input.value, 10) || 1) + parseInt(button.dataset.step, 10);
+                    if (next < 1) {
+                        box.checked = false;
+                        input.value = 1;
+                    } else {
+                        input.value = Math.min(parseInt(input.max, 10), next);
+                    }
                     refresh();
                 });
             });

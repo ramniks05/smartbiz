@@ -6,30 +6,37 @@
     <meta name="robots" content="noindex, nofollow">
     <title>@yield('title') · DC SmartBiz</title>
     <style>
-        :root { --green: #16a34a; --green-dark: #15803d; --red: #dc2626; --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --bg: #f9fafb; }
+        :root { --green: #15803d; --green-dark: #166534; --red: #dc2626; --ink: #1c1917; --muted: #78716c; --line: #e7e5e4; --bg: #fafaf9; --card: #ffffff; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); -webkit-text-size-adjust: 100%; }
-        .page { max-width: 560px; margin: 0 auto; padding: 16px 16px 120px; }
-        .shop { background: #fff; border-bottom: 1px solid var(--line); padding: 18px 16px; text-align: center; }
-        .shop h1 { margin: 0; font-size: 20px; }
+        .page { max-width: 560px; margin: 0 auto; padding: 12px 16px 120px; }
+        .shop { background: #fff; border-bottom: 1px solid var(--line); padding: 16px; text-align: center; position: sticky; top: 0; z-index: 5; }
+        .shop h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
         .shop p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-        h2 { font-size: 15px; margin: 22px 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-        .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-        .item { display: flex; gap: 12px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--line); }
+        .cats { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 8px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 62px; z-index: 4; -webkit-overflow-scrolling: touch; }
+        .cats a { flex: none; text-decoration: none; color: var(--ink); background: #f5f5f4; border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700; }
+        h2 { font-size: 16px; margin: 22px 0 10px; letter-spacing: -.01em; }
+        .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px; }
+        .item { display: flex; gap: 12px; align-items: flex-start; padding: 16px 0; border-bottom: 1px solid var(--line); }
         .item:last-child { border-bottom: 0; }
-        .item input[type=checkbox] { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--green); flex: none; }
+        .item input[type=checkbox] { position: absolute; opacity: 0; pointer-events: none; }
         .item-main { flex: 1; min-width: 0; }
-        .item-name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
-        .item-desc { color: var(--muted); font-size: 13px; margin-top: 2px; }
-        .item-price { font-weight: 600; margin-top: 4px; }
+        .item-name { font-weight: 700; display: flex; align-items: center; gap: 6px; font-size: 15px; }
+        .item-desc { color: var(--muted); font-size: 13px; margin-top: 4px; line-height: 1.4; }
+        .item-price { font-weight: 700; margin-top: 8px; }
+        .item-side { width: 108px; flex: none; text-align: center; }
+        .item-photo { width: 108px; height: 96px; object-fit: cover; border-radius: 12px; background: #f5f5f4; display: block; }
+        .item-photo.placeholder { display: grid; place-items: center; font-size: 28px; color: #a8a29e; }
+        .add-btn { margin-top: -16px; position: relative; background: #fff; color: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 7px 18px; font-size: 14px; font-weight: 800; }
+        .item.selected .add-btn { display: none; }
         .diet { width: 14px; height: 14px; border: 2px solid var(--green); border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
         .diet::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
         .diet.non_veg, .diet.egg { border-color: var(--red); }
         .diet.non_veg::after, .diet.egg::after { background: var(--red); }
-        .stepper { display: none; align-items: center; gap: 8px; margin-top: 8px; }
+        .stepper { display: none; align-items: center; justify-content: center; gap: 6px; margin-top: -16px; position: relative; }
         .item.selected .stepper { display: flex; }
-        .stepper button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 18px; }
-        .stepper input { width: 44px; text-align: center; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; height: 34px; }
+        .stepper button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--green); background: #fff; color: var(--green); font-size: 18px; font-weight: 700; }
+        .stepper input { width: 36px; text-align: center; font-size: 15px; border: 1px solid var(--line); border-radius: 8px; height: 32px; }
         label.field { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
         input[type=text], textarea { width: 100%; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-family: inherit; }
         textarea { min-height: 72px; resize: vertical; }

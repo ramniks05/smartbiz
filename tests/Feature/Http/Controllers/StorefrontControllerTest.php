@@ -55,6 +55,17 @@ class StorefrontControllerTest extends TestCase
         return app(StorefrontLink::class)->placeOrder($this->customer);
     }
 
+    public function test_shows_a_dish_photo_on_the_restaurant_menu(): void
+    {
+        $this->product(['name' => 'Veg Thali', 'image_path' => 'products/1/thali.jpg']);
+
+        $this->get($this->menuUrl())
+            ->assertOk()
+            ->assertSee('Veg Thali')
+            ->assertSee('ADD')
+            ->assertSee('/storage/products/1/thali.jpg', false);
+    }
+
     public function test_shows_only_this_shops_active_items(): void
     {
         $this->product(['name' => 'Veg Thali', 'price_paise' => 12000]);

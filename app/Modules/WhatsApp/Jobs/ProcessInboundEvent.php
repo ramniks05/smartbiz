@@ -2,13 +2,17 @@
 
 namespace App\Modules\WhatsApp\Jobs;
 
+use App\Modules\Assistant\Jobs\AskForDishPhoto;
+use App\Modules\Assistant\Jobs\AttachDishPhoto;
 use App\Modules\Assistant\Jobs\HandleMenuPhotoDraft;
 use App\Modules\Assistant\Jobs\HandleOwnerOption;
 use App\Modules\Assistant\Jobs\ReadMenuPhoto;
 use App\Modules\Assistant\Jobs\ReplyToMember;
 use App\Modules\Assistant\Jobs\SendOwnerMenu;
+use App\Modules\Assistant\Services\DishPhotoLookup;
 use App\Modules\Assistant\Services\MenuPhotoDraft;
 use App\Modules\Assistant\Services\OwnerMenu;
+use App\Modules\Catalog\Services\DishPhotoRequest;
 use App\Modules\Ordering\Jobs\ForwardReplyToCustomer;
 use App\Modules\Ordering\Jobs\HandleOrderAction;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
@@ -37,7 +41,7 @@ class ProcessInboundEvent implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(InboundMessageRouter $router, CentralShopSession $shopSession, OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft, OrderConversation $orderConversation): void
+    public function handle(InboundMessageRouter $router, CentralShopSession $shopSession, OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft, OrderConversation $orderConversation, DishPhotoRequest $dishPhotoRequest, DishPhotoLookup $dishPhotoLookup): void
     {
         if ($this->event->processed_at !== null) {
             return;
@@ -54,7 +58,7 @@ class ProcessInboundEvent implements ShouldQueue
         ]);
 
         if ($route->outcome === RoutingOutcome::Routed && $route->senderRole === SenderRole::Member) {
-            $this->answerMember($ownerMenu, $orderButtons, $menuPhotoDraft, $orderConversation);
+            $this->answerMember($ownerMenu, $orderButtons, $menuPhotoDraft, $orderConversation, $dishPhotoRequest, $dishPhotoLookup);
         }
 
         if ($route->outcome === RoutingOutcome::Routed && $route->senderRole === SenderRole::Customer) {
@@ -88,12 +92,12 @@ class ProcessInboundEvent implements ShouldQueue
     }
 
     /**
-     * Menu photos, order buttons, the stock list, the shop link and replies to a
-     * customer's message are handled directly; a reply to another order message
-     * goes to the AI with that order named;
+     * Dish photos, menu photos, order buttons, the stock list, the shop link
+     * and replies to a customer's message are handled directly; a reply to
+     * another order message goes to the AI with that order named;
      * other options and free text go to the AI assistant.
      */
-    private function answerMember(OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft, OrderConversation $orderConversation): void
+    private function answerMember(OwnerMenu $ownerMenu, OrderButtons $orderButtons, MenuPhotoDraft $menuPhotoDraft, OrderConversation $orderConversation, DishPhotoRequest $dishPhotoRequest, DishPhotoLookup $dishPhotoLookup): void
     {
         $event = $this->event;
 
@@ -101,8 +105,12 @@ class ProcessInboundEvent implements ShouldQueue
         $isStockTap = str_starts_with($replyId, HandleOwnerOption::TOGGLE_PREFIX) || str_starts_with($replyId, HandleOwnerOption::SECTION_PREFIX);
         $option = $isStockTap ? $replyId : $ownerMenu->rowFor($event->interactive_reply_id, $event->body);
 
-        if (ReadMenuPhoto::canRead($event)) {
+        if (AttachDishPhoto::shouldAttach($event, $dishPhotoRequest, $dishPhotoLookup)) {
+            AttachDishPhoto::dispatch($event);
+        } elseif (ReadMenuPhoto::canRead($event)) {
             ReadMenuPhoto::dispatch($event);
+        } elseif ($dishPhotoRequest->asksForAnyPhoto($event->body) || $dishPhotoRequest->dishNameFromText($event->body) !== null) {
+            AskForDishPhoto::dispatch($event);
         } elseif (($draftButton = $menuPhotoDraft->buttonFor($event->body)) !== null) {
             HandleMenuPhotoDraft::dispatch($event, $draftButton);
         } elseif ($event->body !== null && $orderButtons->parseOwnerAction($event->body) !== null) {
