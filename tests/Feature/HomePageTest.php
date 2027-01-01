@@ -12,7 +12,9 @@ class HomePageTest extends TestCase
             ->assertOk()
             ->assertSee('DC SmartBiz AI')
             ->assertSee('Powered by Digital Creatorss')
-            ->assertSee(asset('images/home/hero.jpg'), escape: false);
+            ->assertSee(asset('images/home/hero.jpg'), escape: false)
+            ->assertSee('--navy: #0b1f3a', escape: false)
+            ->assertSee('--gold: #c9a227', escape: false);
     }
 
     public function test_links_to_both_digital_creatorss_portals(): void
