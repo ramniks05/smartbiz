@@ -47,6 +47,7 @@ class StorefrontController extends Controller
             'minimumOrderPaise' => $settings->minimumOrderPaise(),
             'pickupInstructions' => $settings->pickupInstructions(),
             'placeOrderUrl' => $storefrontLink->placeOrder($customer),
+            'askForPhone' => false,
         ]);
     }
 

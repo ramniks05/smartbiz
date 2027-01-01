@@ -10,6 +10,7 @@ use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Models\Order;
 use App\Modules\Ordering\Services\OrderButtons;
 use App\Modules\Ordering\Services\OrderMessages;
+use App\Modules\Ordering\Services\StorefrontLink;
 use App\Modules\Shared\Support\Money;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
@@ -51,7 +52,7 @@ class HandleOwnerOption implements ShouldQueue
 
     public function __construct(public InboundEvent $event, public string $option) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, AuditLogger $auditLogger, OrderButtons $orderButtons, OrderMessages $orderMessages): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, AuditLogger $auditLogger, OrderButtons $orderButtons, OrderMessages $orderMessages, StorefrontLink $storefrontLink): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -60,7 +61,7 @@ class HandleOwnerOption implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $auditLogger, $orderButtons, $orderMessages): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $auditLogger, $orderButtons, $orderMessages, $storefrontLink): void {
             $member = VendorMember::query()->handlesOrders()->where('phone_number', $event->sender_phone_number)->first();
 
             if ($member === null) {
@@ -68,7 +69,7 @@ class HandleOwnerOption implements ShouldQueue
             }
 
             if ($this->option === OwnerMenu::SHARE) {
-                $this->sendShopLink($vendor, $messenger);
+                $this->sendShopLink($vendor, $messenger, $storefrontLink);
 
                 return;
             }
@@ -245,7 +246,7 @@ class HandleOwnerOption implements ShouldQueue
         }
     }
 
-    private function sendShopLink(Vendor $vendor, VendorMessenger $messenger): void
+    private function sendShopLink(Vendor $vendor, VendorMessenger $messenger, StorefrontLink $storefrontLink): void
     {
         $centralNumber = preg_replace('/\D/', '', (string) config('smartbiz.whatsapp.central_display_number'));
         $orderText = "{$vendor->shop_code} menu";
@@ -255,7 +256,8 @@ class HandleOwnerOption implements ShouldQueue
         $messenger->sendText($vendor, $this->event->sender_phone_number, implode("\n", array_filter([
             "🍽️ *{$vendor->business_name}* se ab WhatsApp par order kijiye!",
             '',
-            $centralNumber !== '' ? '👉 Menu dekhne aur order karne ke liye tap kijiye: https://wa.me/'.$centralNumber.'?text='.rawurlencode($orderText) : null,
+            '👉 Menu dekhne aur order karne ke liye tap kijiye: '.$storefrontLink->publicMenu($vendor),
+            $centralNumber !== '' ? 'WhatsApp se order karna ho to: https://wa.me/'.$centralNumber.'?text='.rawurlencode($orderText) : null,
             $centralNumber !== '' ? "Ya +{$centralNumber} par *{$orderText}* likhkar bhejiye." : "Hamare WhatsApp number par *{$orderText}* likhkar bhejiye.",
             '💵 Cash on Delivery',
         ], fn (?string $line): bool => $line !== null)), $this->event);

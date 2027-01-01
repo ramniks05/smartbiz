@@ -38,7 +38,7 @@
         .stepper button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--green); background: #fff; color: var(--green); font-size: 18px; font-weight: 700; }
         .stepper input { width: 36px; text-align: center; font-size: 15px; border: 1px solid var(--line); border-radius: 8px; height: 32px; }
         label.field { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
-        input[type=text], textarea { width: 100%; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-family: inherit; }
+        input[type=text], input[type=tel], textarea { width: 100%; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-family: inherit; }
         textarea { min-height: 72px; resize: vertical; }
         .choices { display: flex; gap: 10px; }
         .choice { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #fff; display: flex; gap: 8px; align-items: center; font-weight: 600; }

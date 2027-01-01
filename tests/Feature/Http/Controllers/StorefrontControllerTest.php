@@ -63,7 +63,8 @@ class StorefrontControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Veg Thali')
             ->assertSee('ADD')
-            ->assertSee('/storage/products/1/thali.jpg', false);
+            ->assertSee('/storage/products/1/thali.jpg', false)
+            ->assertDontSee('WhatsApp number');
     }
 
     public function test_shows_only_this_shops_active_items(): void

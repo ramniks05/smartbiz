@@ -105,7 +105,12 @@
         <h2>Aapki details</h2>
         <div class="card">
             <label class="field" for="customer_name">Naam</label>
-            <input type="text" id="customer_name" name="customer_name" value="{{ old('customer_name', $customer->name) }}" required maxlength="100" autocomplete="name">
+            <input type="text" id="customer_name" name="customer_name" value="{{ old('customer_name', $customer?->name) }}" required maxlength="100" autocomplete="name">
+
+            @if ($askForPhone)
+                <label class="field" for="phone_number">WhatsApp number</label>
+                <input type="tel" id="phone_number" name="phone_number" value="{{ old('phone_number') }}" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX">
+            @endif
 
             <label class="field">Order kaise lenge?</label>
             <div class="choices">
@@ -125,7 +130,7 @@
 
             <div id="address-block" @if ($selectedFulfilment !== Fulfilment::Delivery->value) hidden @endif>
                 <label class="field" for="delivery_address">Delivery address</label>
-                <textarea id="delivery_address" name="delivery_address" maxlength="500" autocomplete="street-address">{{ old('delivery_address', $customer->last_delivery_address) }}</textarea>
+                <textarea id="delivery_address" name="delivery_address" maxlength="500" autocomplete="street-address">{{ old('delivery_address', $customer?->last_delivery_address) }}</textarea>
             </div>
 
             <label class="field" for="notes">Note (optional)</label>

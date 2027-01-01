@@ -164,7 +164,8 @@ class HandleOwnerOptionTest extends TestCase
     {
         $this->choose(OwnerMenu::SHARE);
 
-        Http::assertSent(fn (Request $request): bool => str_contains((string) $request['message_body'], 'https://wa.me/918368142191?text='.rawurlencode($this->vendor->shop_code.' menu'))
+        Http::assertSent(fn (Request $request): bool => str_contains((string) $request['message_body'], route('menu.show', $this->vendor->shop_code))
+            && str_contains((string) $request['message_body'], 'https://wa.me/918368142191?text='.rawurlencode($this->vendor->shop_code.' menu'))
             && str_contains((string) $request['message_body'], 'Neekita Cloud Kitchen'));
         Http::assertSentCount(2);
     }

@@ -4,16 +4,22 @@ namespace App\Modules\Ordering\Services;
 
 use App\Modules\Ordering\Models\Customer;
 use App\Modules\Ordering\Models\Order;
+use App\Modules\Vendor\Models\Vendor;
 use Illuminate\Support\Facades\URL;
 
 /**
- * Signed links that let a customer open their shop's order page without an
- * account. The signature ties the page to the WhatsApp number the link was
- * sent to, so orders are always placed for that number.
+ * Links that let a customer open a shop's order page without an account.
+ * The public menu is shareable. Signed links expire and stay tied to the
+ * WhatsApp number they were sent to.
  */
 class StorefrontLink
 {
     public const VALID_HOURS = 24;
+
+    public function publicMenu(Vendor $vendor): string
+    {
+        return route('menu.show', $vendor->shop_code);
+    }
 
     public function menu(Customer $customer): string
     {

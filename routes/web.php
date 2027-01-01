@@ -1,9 +1,13 @@
 <?php
 
+use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'home')->name('home');
+
+Route::get('m/{shopCode}', [PublicMenuController::class, 'show'])->name('menu.show');
+Route::post('m/{shopCode}', [PublicMenuController::class, 'store'])->middleware('throttle:10,1')->name('menu.store');
 
 Route::middleware('signed')->prefix('order')->name('storefront.')->group(function () {
     Route::get('confirmed/{order}', [StorefrontController::class, 'confirmation'])->name('confirmation');
