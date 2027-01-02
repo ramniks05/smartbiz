@@ -11,15 +11,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('product_variants', function (Blueprint $table) {
-            $table->unique(['id', 'vendor_id']);
-        });
+        if (! Schema::hasColumn('order_items', 'product_variant_id')) {
+            Schema::table('order_items', function (Blueprint $table) {
+                $table->unsignedBigInteger('product_variant_id')->nullable()->after('product_id');
+            });
+        }
+
+        if ($this->orderItemsHaveVariantForeignKey()) {
+            return;
+        }
 
         Schema::table('order_items', function (Blueprint $table) {
-            $table->unsignedBigInteger('product_variant_id')->nullable()->after('product_id');
-
-            $table->foreign(['product_variant_id', 'vendor_id'])
-                ->references(['id', 'vendor_id'])
+            $table->foreign('product_variant_id')
+                ->references('id')
                 ->on('product_variants')
                 ->nullOnDelete();
         });
@@ -31,12 +35,32 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('order_items', function (Blueprint $table) {
-            $table->dropForeign(['product_variant_id', 'vendor_id']);
-            $table->dropColumn('product_variant_id');
+            foreach (Schema::getForeignKeys('order_items') as $foreignKey) {
+                if (in_array('product_variant_id', $foreignKey['columns'], true)) {
+                    $table->dropForeign($foreignKey['name']);
+                }
+            }
+
+            if (Schema::hasColumn('order_items', 'product_variant_id')) {
+                $table->dropColumn('product_variant_id');
+            }
         });
 
-        Schema::table('product_variants', function (Blueprint $table) {
-            $table->dropUnique(['id', 'vendor_id']);
-        });
+        if (Schema::hasIndex('product_variants', 'product_variants_id_vendor_id_unique')) {
+            Schema::table('product_variants', function (Blueprint $table) {
+                $table->dropUnique(['id', 'vendor_id']);
+            });
+        }
+    }
+
+    private function orderItemsHaveVariantForeignKey(): bool
+    {
+        foreach (Schema::getForeignKeys('order_items') as $foreignKey) {
+            if (in_array('product_variant_id', $foreignKey['columns'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 };
