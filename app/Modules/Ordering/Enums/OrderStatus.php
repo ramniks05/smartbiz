@@ -20,8 +20,20 @@ enum OrderStatus: string
         return [self::Placed, self::Accepted, self::Ready, self::OutForDelivery];
     }
 
-    public function label(): string
+    public function label(string $language = 'hi'): string
     {
+        if ($language === 'en') {
+            return match ($this) {
+                self::Placed => 'new',
+                self::Accepted => 'accepted',
+                self::Rejected => 'rejected',
+                self::Ready => 'ready',
+                self::OutForDelivery => 'out for delivery',
+                self::Completed => 'completed',
+                self::Cancelled => 'cancelled',
+            };
+        }
+
         return match ($this) {
             self::Placed => 'naya',
             self::Accepted => 'accepted',

@@ -24,7 +24,7 @@ class ListMenu implements Tool
             ->with('category:id,name')
             ->where('vendor_id', $this->vendor->id)
             ->inMenuOrder()
-            ->get(['id', 'catalog_category_id', 'name', 'price_paise', 'status', 'image_path']);
+            ->get(['id', 'catalog_category_id', 'name', 'price_paise', 'status', 'image_path', 'properties']);
 
         if ($products->isEmpty()) {
             return 'The shop has no products yet.';
@@ -37,6 +37,7 @@ class ListMenu implements Tool
             'price_rupees' => $product->price_paise / 100,
             'status' => $product->status->value,
             'has_photo' => filled($product->image_path),
+            'kind' => $product->isService() ? 'service' : 'product',
         ])->all(), JSON_UNESCAPED_UNICODE);
     }
 

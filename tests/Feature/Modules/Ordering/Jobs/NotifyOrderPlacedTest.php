@@ -59,6 +59,35 @@ class NotifyOrderPlacedTest extends TestCase
         $this->assertSame([$order->id], OutboundMessage::pluck('order_id')->unique()->values()->all());
     }
 
+    public function test_confirms_a_new_order_in_english_when_the_customer_prefers_english(): void
+    {
+        config([
+            'smartbiz.portal.base_url' => 'https://portal.test/api',
+            'smartbiz.portal.vendor_uid' => 'central-uid',
+            'smartbiz.portal.api_token' => 'central-token',
+            'smartbiz.whatsapp.new_order_template' => null,
+        ]);
+        Http::preventStrayRequests();
+        Http::fake(['portal.test/*' => fn () => Http::response(['result' => 'success', 'data' => ['wamid' => 'wamid.'.fake()->uuid(), 'status' => 'accepted']])]);
+
+        $vendor = Vendor::factory()->create(['business_name' => 'Neekita Cloud Kitchen']);
+        VendorChannel::factory()->for($vendor)->create();
+        VendorMember::factory()->for($vendor)->owner()->create(['phone_number' => '918851613806']);
+        $customer = Customer::factory()->for($vendor)->create(['phone_number' => '917903152429', 'preferred_language' => 'en']);
+        $order = Order::factory()->for($customer)->create(['order_number' => 3, 'customer_name' => 'Ramnik', 'subtotal_paise' => 24000, 'total_paise' => 24000]);
+        app(TenantContext::class)->run($vendor, fn () => $order->items()->create([
+            'name' => 'Veg Thali', 'unit_price_paise' => 12000, 'quantity' => 2, 'line_total_paise' => 24000,
+        ]));
+
+        NotifyOrderPlaced::dispatchSync($order);
+
+        Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '917903152429'
+            && str_contains($request['body_text'], 'Order #3 received')
+            && str_contains($request['body_text'], 'will confirm your order shortly'));
+        Http::assertSent(fn (Request $request): bool => $request['phone_number'] === '918851613806'
+            && str_contains($request['body_text'], 'Naya order #3'));
+    }
+
     public function test_uses_the_template_for_staff_who_have_not_written_in_24_hours(): void
     {
         config([

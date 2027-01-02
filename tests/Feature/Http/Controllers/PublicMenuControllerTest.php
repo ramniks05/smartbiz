@@ -50,7 +50,8 @@ class PublicMenuControllerTest extends TestCase
             ->assertSee('Veg Thali')
             ->assertSee('WhatsApp number')
             ->assertDontSee('Hidden Dish')
-            ->assertDontSee('Other Shop Dish');
+            ->assertDontSee('Other Shop Dish')
+            ->assertDontSee('Service · chahiye to ADD karein, nahi to skip karein');
     }
 
     public function test_returns_not_found_for_an_unknown_or_inactive_shop(): void

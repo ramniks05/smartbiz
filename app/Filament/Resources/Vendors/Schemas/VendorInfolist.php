@@ -23,6 +23,12 @@ class VendorInfolist
                 TextEntry::make('email')
                     ->label('Email address')
                     ->placeholder('-'),
+                TextEntry::make('settings.instagram_url')
+                    ->label('Instagram')
+                    ->placeholder('-'),
+                TextEntry::make('settings.facebook_url')
+                    ->label('Facebook')
+                    ->placeholder('-'),
                 TextEntry::make('address')
                     ->placeholder('-')
                     ->columnSpanFull(),

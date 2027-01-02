@@ -3,6 +3,7 @@
 namespace App\Modules\Ordering\Jobs;
 
 use App\Modules\Ordering\Models\Order;
+use App\Modules\Ordering\Services\CustomerLanguage;
 use App\Modules\Ordering\Services\OrderButtons;
 use App\Modules\Ordering\Services\OrderMessages;
 use App\Modules\Shared\Support\Money;
@@ -26,13 +27,14 @@ class NotifyOrderPlaced implements ShouldQueue
 
     public function __construct(public Order $order) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, OrderMessages $messages, OrderButtons $buttons): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, OrderMessages $messages, OrderButtons $buttons, CustomerLanguage $language): void
     {
-        $order = $this->order->loadMissing(['items', 'vendor']);
+        $order = $this->order->loadMissing(['items', 'vendor', 'customer']);
         $vendor = $order->vendor;
 
-        $tenantContext->run($vendor, function () use ($order, $vendor, $messenger, $messages, $buttons): void {
-            $messenger->sendInteractive($vendor, $order->customer_phone_number, $buttons->forCustomer($order, $messages->placedForCustomer($order, $vendor)), orderId: $order->id);
+        $tenantContext->run($vendor, function () use ($order, $vendor, $messenger, $messages, $buttons, $language): void {
+            $replyLanguage = $language->of($order->customer);
+            $messenger->sendInteractive($vendor, $order->customer_phone_number, $buttons->forCustomer($order, $messages->placedForCustomer($order, $vendor, $replyLanguage), $replyLanguage), orderId: $order->id);
 
             $staffPhoneNumbers = VendorMember::query()->handlesOrders()->pluck('phone_number')->unique();
 

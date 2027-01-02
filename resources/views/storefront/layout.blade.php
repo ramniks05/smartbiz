@@ -14,6 +14,8 @@
         .shop { background: #fff; border-bottom: 1px solid var(--line); padding: 16px; text-align: center; position: sticky; top: 0; z-index: 5; }
         .shop h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
         .shop p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+        .socials { display: flex; justify-content: center; gap: 10px; margin-top: 8px; }
+        .socials a { color: var(--green); font-size: 13px; font-weight: 700; text-decoration: none; }
         .cats { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 8px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 62px; z-index: 4; -webkit-overflow-scrolling: touch; }
         .cats a { flex: none; text-decoration: none; color: var(--ink); background: #f5f5f4; border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700; }
         h2 { font-size: 16px; margin: 22px 0 10px; letter-spacing: -.01em; }
@@ -35,6 +37,18 @@
         .item-side { width: 108px; flex: none; text-align: center; }
         .item-photo { width: 108px; height: 96px; object-fit: cover; border-radius: 12px; background: #f5f5f4; display: block; }
         .item-photo.placeholder { display: grid; place-items: center; font-size: 28px; color: #a8a29e; }
+        a.item-photo-link { display: block; }
+        .item-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .item-actions a, .item-actions button { flex: 1; text-align: center; text-decoration: none; background: #fff; color: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 8px 10px; font-size: 13px; font-weight: 800; }
+        .product-hero { background: #fff; }
+        .product-hero img, .product-hero .placeholder { width: 100%; max-height: 78vh; object-fit: contain; display: block; background: #111; }
+        .product-hero .placeholder { height: 280px; display: grid; place-items: center; font-size: 64px; background: #f5f5f4; }
+        .product-body { padding-bottom: 40px; }
+        .back { display: inline-block; margin: 8px 0 12px; color: var(--green); font-weight: 700; text-decoration: none; }
+        .share-btn { width: 100%; margin-top: 12px; }
+        .lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.94); z-index: 20; align-items: center; justify-content: center; padding: 16px; }
+        .lightbox.open { display: flex; }
+        .lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
         .add-btn { margin-top: -16px; position: relative; background: #fff; color: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 7px 18px; font-size: 14px; font-weight: 800; }
         .item.selected .add-btn { display: none; }
         .diet { width: 14px; height: 14px; border: 2px solid var(--green); border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; flex: none; }

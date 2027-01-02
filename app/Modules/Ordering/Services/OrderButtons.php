@@ -20,6 +20,8 @@ class OrderButtons
 
     public const CUSTOMER_NEW_ORDER = '🛒 Naya order';
 
+    public const CUSTOMER_NEW_ORDER_EN = '🛒 New order';
+
     private const MAX_BODY_LENGTH = 1000;
 
     private const MAX_BUTTONS = 3;
@@ -100,15 +102,22 @@ class OrderButtons
      * Status (and, until the shop accepts, cancel) for an open order;
      * "Naya order" once it is finished.
      */
-    public function forCustomer(Order $order, string $body): InteractiveMessage
+    public function forCustomer(Order $order, string $body, string $language = CustomerLanguage::Hindi): InteractiveMessage
     {
+        $newOrder = $language === CustomerLanguage::English ? self::CUSTOMER_NEW_ORDER_EN : self::CUSTOMER_NEW_ORDER;
         $titles = match (true) {
             $order->status === OrderStatus::Placed => [self::CUSTOMER_ORDER_STATUS, "❌ Order cancel #{$order->order_number}"],
             in_array($order->status, OrderStatus::open(), true) => [self::CUSTOMER_ORDER_STATUS],
-            default => [self::CUSTOMER_NEW_ORDER],
+            default => [$newOrder],
         };
 
         return InteractiveMessage::buttons(Str::limit($body, self::MAX_BODY_LENGTH), $titles);
+    }
+
+    public function isCustomerNewOrder(?string $text): bool
+    {
+        return $this->isCustomerButton($text, self::CUSTOMER_NEW_ORDER)
+            || $this->isCustomerButton($text, self::CUSTOMER_NEW_ORDER_EN);
     }
 
     /**

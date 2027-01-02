@@ -38,6 +38,7 @@ class BoutiqueTemplate implements BusinessTemplate
     public function productFields(): array
     {
         return [
+            new TemplateField('kind', 'Kind', FieldType::Select, options: ['product', 'service'], default: 'product'),
             new TemplateField('fabric', 'Fabric', FieldType::Text, max: 100),
             new TemplateField('color', 'Colour', FieldType::Text, max: 50),
             new TemplateField('occasion', 'Occasion', FieldType::Select, options: ['casual', 'festive', 'wedding', 'party', 'office']),

@@ -8,6 +8,7 @@ use App\Modules\Ordering\Actions\ChangeOrderStatus;
 use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Models\Customer;
 use App\Modules\Ordering\Models\Order;
+use App\Modules\Ordering\Services\CustomerLanguage;
 use App\Modules\Ordering\Services\OrderButtons;
 use App\Modules\Ordering\Services\OrderConversation;
 use App\Modules\Ordering\Services\OrderMessages;
@@ -42,7 +43,7 @@ class WelcomeCustomer implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, StorefrontLink $storefrontLink, OrderButtons $buttons, OrderMessages $messages, ChangeOrderStatus $changeOrderStatus, OrderConversation $conversation, ShopCopy $shopCopy): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, StorefrontLink $storefrontLink, OrderButtons $buttons, OrderMessages $messages, ChangeOrderStatus $changeOrderStatus, OrderConversation $conversation, ShopCopy $shopCopy, CustomerLanguage $language): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -51,16 +52,19 @@ class WelcomeCustomer implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $storefrontLink, $buttons, $messages, $changeOrderStatus, $conversation, $shopCopy): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $storefrontLink, $buttons, $messages, $changeOrderStatus, $conversation, $shopCopy, $language): void {
             $customer = Customer::query()->firstOrNew(['phone_number' => $event->sender_phone_number]);
             $customer->name ??= $event->sender_name;
             $customer->last_message_at = now();
+            $replyLanguage = $conversation->isAcknowledgement($event->body)
+                ? $language->of($customer)
+                : $language->remember($customer, $event->body);
 
             $cancelOrderNumber = $buttons->parseCustomerCancel($event->body);
 
             if ($cancelOrderNumber !== null && $customer->exists) {
                 $customer->save();
-                $this->cancelOrder($customer, $cancelOrderNumber, $changeOrderStatus, $messages, $messenger);
+                $this->cancelOrder($customer, $cancelOrderNumber, $changeOrderStatus, $messages, $messenger, $replyLanguage);
 
                 return;
             }
@@ -70,17 +74,17 @@ class WelcomeCustomer implements ShouldQueue
 
             if ($asksForStatus && $latestOrder !== null) {
                 $customer->save();
-                $messenger->sendInteractive($vendor, $customer->phone_number, $buttons->forCustomer($latestOrder, $messages->statusForCustomer($latestOrder, $vendor)), $event, $latestOrder->id);
+                $messenger->sendInteractive($vendor, $customer->phone_number, $buttons->forCustomer($latestOrder, $messages->statusForCustomer($latestOrder, $vendor, language: $replyLanguage), $replyLanguage), $event, $latestOrder->id);
 
                 return;
             }
 
-            $wantsNewOrder = $buttons->isCustomerButton($event->body, OrderButtons::CUSTOMER_NEW_ORDER);
+            $wantsNewOrder = $buttons->isCustomerNewOrder($event->body);
             $hasOpenOrder = $latestOrder !== null && in_array($latestOrder->status, OrderStatus::open(), true);
 
             if (! $wantsNewOrder && $hasOpenOrder && $conversation->isNoteForShop($event->body, $vendor->shop_code)) {
                 $customer->save();
-                $this->forwardNote($latestOrder, $messages, $messenger);
+                $this->forwardNote($latestOrder, $messages, $messenger, $replyLanguage);
 
                 return;
             }
@@ -100,10 +104,16 @@ class WelcomeCustomer implements ShouldQueue
             $customer->order_link_sent_at = now();
             $customer->save();
 
-            $greeting = filled($customer->name) ? 'Namaste '.Str::limit($customer->name, 30).' 👋' : 'Namaste 👋';
+            $isEnglish = $replyLanguage === CustomerLanguage::English;
+            $greeting = $isEnglish
+                ? (filled($customer->name) ? 'Hello '.Str::limit($customer->name, 30).' 👋' : 'Hello 👋')
+                : (filled($customer->name) ? 'Namaste '.Str::limit($customer->name, 30).' 👋' : 'Namaste 👋');
 
             if (! $vendor->is_accepting_orders) {
-                $messenger->sendText($vendor, $customer->phone_number, "{$greeting}\n*{$vendor->business_name}* abhi naye orders nahi le raha hai. Thodi der baad dobara message karein.", $event);
+                $paused = $isEnglish
+                    ? "{$greeting}\n*{$vendor->business_name}* is not taking new orders right now. Please message again later."
+                    : "{$greeting}\n*{$vendor->business_name}* abhi naye orders nahi le raha hai. Thodi der baad dobara message karein.";
+                $messenger->sendText($vendor, $customer->phone_number, $paused, $event);
 
                 return;
             }
@@ -111,13 +121,20 @@ class WelcomeCustomer implements ShouldQueue
             $copy = $shopCopy->forVendor($vendor);
 
             if (! Product::query()->where('status', ProductStatus::Active)->exists()) {
-                $messenger->sendText($vendor, $customer->phone_number, "{$greeting}\n*{$vendor->business_name}* ka {$copy['catalog_lower']} abhi taiyaar ho raha hai. Jaldi hi order kar payenge!", $event);
+                $empty = $isEnglish
+                    ? "{$greeting}\n*{$vendor->business_name}*'s {$copy['catalog_lower']} is being prepared. You will be able to order soon!"
+                    : "{$greeting}\n*{$vendor->business_name}* ka {$copy['catalog_lower']} abhi taiyaar ho raha hai. Jaldi hi order kar payenge!";
+                $messenger->sendText($vendor, $customer->phone_number, $empty, $event);
 
                 return;
             }
 
+            $body = $isEnglish
+                ? "{$greeting}\nWelcome to *{$vendor->business_name}*!\n\n🛒 Tap *{$copy['order_button']}* below\n✓ Choose items and set the quantity\n📦 Place your order — status updates will come here on WhatsApp\n\n💵 Payment: Cash on Delivery"
+                : "{$greeting}\n*{$vendor->business_name}* mein aapka swagat hai!\n\n🛒 Neeche *{$copy['order_button']}* dabaiye\n✓ Items chuniye, quantity set kijiye\n📦 Order kijiye — status yahin WhatsApp par milega\n\n💵 Payment: Cash on Delivery";
+
             $messenger->sendInteractive($vendor, $customer->phone_number, InteractiveMessage::link(
-                body: "{$greeting}\n*{$vendor->business_name}* mein aapka swagat hai!\n\n🛒 Neeche *{$copy['order_button']}* dabaiye\n✓ Items chuniye, quantity set kijiye\n📦 Order kijiye — status yahin WhatsApp par milega\n\n💵 Payment: Cash on Delivery",
+                body: $body,
                 displayText: $copy['order_button'],
                 url: $storefrontLink->menu($customer),
                 headerText: $copy['emoji'].' '.mb_substr($vendor->business_name, 0, 55),
@@ -130,7 +147,7 @@ class WelcomeCustomer implements ShouldQueue
      * Passes the customer's message to the shop's order handlers, tagged with
      * the order, and tells the customer once in a while that it went through.
      */
-    private function forwardNote(Order $order, OrderMessages $messages, VendorMessenger $messenger): void
+    private function forwardNote(Order $order, OrderMessages $messages, VendorMessenger $messenger, string $replyLanguage): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -144,12 +161,15 @@ class WelcomeCustomer implements ShouldQueue
         $recentlyTold = OutboundMessage::query()
             ->where('order_id', $order->id)
             ->where('recipient_phone_number', $event->sender_phone_number)
-            ->where('body', 'like', OrderConversation::NOTE_FORWARDED_PREFIX.'%')
+            ->where(function ($query): void {
+                $query->where('body', 'like', OrderConversation::NOTE_FORWARDED_PREFIX.'%')
+                    ->orWhere('body', 'like', OrderConversation::NOTE_FORWARDED_PREFIX_EN.'%');
+            })
             ->where('created_at', '>=', now()->subMinutes(self::NOTE_RECEIPT_MINUTES))
             ->exists();
 
         if (! $recentlyTold) {
-            $messenger->sendText($vendor, $event->sender_phone_number, $messages->noteForwardedForCustomer($vendor), $event, $order->id);
+            $messenger->sendText($vendor, $event->sender_phone_number, $messages->noteForwardedForCustomer($vendor, $replyLanguage), $event, $order->id);
         }
     }
 
@@ -157,7 +177,7 @@ class WelcomeCustomer implements ShouldQueue
      * A customer may cancel only until the shop accepts; the shop's order
      * handlers are told so nobody cooks it.
      */
-    private function cancelOrder(Customer $customer, int $orderNumber, ChangeOrderStatus $changeOrderStatus, OrderMessages $messages, VendorMessenger $messenger): void
+    private function cancelOrder(Customer $customer, int $orderNumber, ChangeOrderStatus $changeOrderStatus, OrderMessages $messages, VendorMessenger $messenger, string $replyLanguage): void
     {
         $vendor = $this->event->vendor;
         $order = Order::query()->where('customer_id', $customer->id)->where('order_number', $orderNumber)->first();
@@ -167,7 +187,7 @@ class WelcomeCustomer implements ShouldQueue
         }
 
         if ($order->status !== OrderStatus::Placed) {
-            $messenger->sendText($vendor, $customer->phone_number, $messages->cannotCancelForCustomer($order, $vendor), $this->event, $order->id);
+            $messenger->sendText($vendor, $customer->phone_number, $messages->cannotCancelForCustomer($order, $vendor, $replyLanguage), $this->event, $order->id);
 
             return;
         }

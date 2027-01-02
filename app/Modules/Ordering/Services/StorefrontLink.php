@@ -2,6 +2,7 @@
 
 namespace App\Modules\Ordering\Services;
 
+use App\Modules\Catalog\Models\Product;
 use App\Modules\Ordering\Models\Customer;
 use App\Modules\Ordering\Models\Order;
 use App\Modules\Vendor\Models\Vendor;
@@ -19,6 +20,11 @@ class StorefrontLink
     public function publicMenu(Vendor $vendor): string
     {
         return route('menu.show', $vendor->shop_code);
+    }
+
+    public function publicProduct(Vendor $vendor, Product $product): string
+    {
+        return route('menu.product', [$vendor->shop_code, $product->id]);
     }
 
     public function menu(Customer $customer): string

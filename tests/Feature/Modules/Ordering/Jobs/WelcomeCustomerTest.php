@@ -111,6 +111,18 @@ class WelcomeCustomerTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_the_english_new_order_button_resends_the_link_within_the_cooldown(): void
+    {
+        $this->addDish();
+
+        WelcomeCustomer::dispatchSync($this->customerMessage('Hello, I want to order'));
+        WelcomeCustomer::dispatchSync($this->customerMessage('🛒 New order'));
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => ($request['interactive_type'] ?? null) === 'cta_url'
+            && str_contains($request['body_text'], 'Welcome to'));
+    }
+
     public function test_the_order_status_button_answers_with_the_latest_order(): void
     {
         $customer = Customer::factory()->for($this->vendor)->create(['phone_number' => self::CUSTOMER_PHONE]);
@@ -119,6 +131,17 @@ class WelcomeCustomerTest extends TestCase
         WelcomeCustomer::dispatchSync($this->customerMessage('📦 Order status'));
 
         Http::assertSent(fn (Request $request): bool => str_contains($request['body_text'], 'order #4 confirm ho gaya')
+            && $request['buttons'] === ['1' => '📦 Order status']);
+    }
+
+    public function test_the_order_status_button_answers_in_english_when_the_customer_prefers_english(): void
+    {
+        $customer = Customer::factory()->for($this->vendor)->create(['phone_number' => self::CUSTOMER_PHONE, 'preferred_language' => 'en']);
+        Order::factory()->for($customer)->create(['order_number' => 4, 'status' => OrderStatus::Accepted]);
+
+        WelcomeCustomer::dispatchSync($this->customerMessage('📦 Order status'));
+
+        Http::assertSent(fn (Request $request): bool => str_contains($request['body_text'], 'Your order #4 is confirmed')
             && $request['buttons'] === ['1' => '📦 Order status']);
     }
 
@@ -211,6 +234,19 @@ class WelcomeCustomerTest extends TestCase
 
         Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/contact/send-message')
             && str_contains($request['message_body'], 'menu abhi taiyaar ho raha hai'));
+    }
+
+    public function test_replies_in_english_when_the_customer_writes_in_english(): void
+    {
+        $this->addDish();
+
+        WelcomeCustomer::dispatchSync($this->customerMessage('Hello, I want to order'));
+
+        $this->assertSame('en', Customer::sole()->preferred_language);
+        Http::assertSent(fn (Request $request): bool => ($request['interactive_type'] ?? null) === 'cta_url'
+            && str_contains($request['body_text'], 'Welcome to')
+            && str_contains($request['body_text'], 'Choose items and set the quantity')
+            && ! str_contains($request['body_text'], 'aapka swagat'));
     }
 
     public function test_sends_a_boutique_customer_the_catalogue_order_button(): void

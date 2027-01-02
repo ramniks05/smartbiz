@@ -170,6 +170,20 @@ class HandleOwnerOptionTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_shop_link_share_includes_saved_facebook_and_instagram_links(): void
+    {
+        $this->vendor->update(['settings' => [
+            'pickup_enabled' => true,
+            'instagram_url' => 'https://instagram.com/neekita',
+            'facebook_url' => 'https://facebook.com/neekita',
+        ]]);
+
+        $this->choose(OwnerMenu::SHARE);
+
+        Http::assertSent(fn (Request $request): bool => str_contains((string) $request['message_body'], 'Instagram: https://instagram.com/neekita')
+            && str_contains((string) $request['message_body'], 'Facebook: https://facebook.com/neekita'));
+    }
+
     public function test_orders_dikhao_sends_each_waiting_order_with_its_buttons(): void
     {
         $customer = Customer::factory()->for($this->vendor)->create();

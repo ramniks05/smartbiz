@@ -6,8 +6,10 @@ use App\Modules\Audit\AuditLogger;
 use App\Modules\BusinessTemplate\BusinessTemplateRegistry;
 use App\Modules\BusinessTemplate\Data\TemplateField;
 use App\Modules\BusinessTemplate\Enums\FieldType;
+use App\Modules\BusinessTemplate\Templates\Boutique\BoutiqueTemplate;
 use App\Modules\Catalog\Actions\CreateProduct;
 use App\Modules\Catalog\Actions\FindOrCreateCategory;
+use App\Modules\Catalog\Models\CatalogCategory;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
@@ -65,7 +67,7 @@ class AddMenuItem implements Tool
                 'catalog_category_id' => $section?->id,
                 'description' => $validated['description'] ?? null,
                 'price_paise' => (int) round($validated['price_rupees'] * 100),
-                'properties' => $this->templateProperties($request),
+                'properties' => $this->templateProperties($request, $section),
             ]);
         } catch (ValidationException $exception) {
             return 'The item was not added: '.implode(' ', $exception->validator->errors()->all());
@@ -113,7 +115,7 @@ class AddMenuItem implements Tool
     /**
      * @return array<string, mixed>
      */
-    private function templateProperties(Request $request): array
+    private function templateProperties(Request $request, ?CatalogCategory $section): array
     {
         $arguments = $request->all();
         $properties = [];
@@ -124,6 +126,17 @@ class AddMenuItem implements Tool
             }
         }
 
+        if ($this->isBoutiqueServicesSection($section) && ! isset($properties['kind'])) {
+            $properties['kind'] = 'service';
+        }
+
         return $properties;
+    }
+
+    private function isBoutiqueServicesSection(?CatalogCategory $section): bool
+    {
+        return $section !== null
+            && $this->registry->forVendor($this->vendor)->code() === BoutiqueTemplate::CODE
+            && mb_strtolower($section->name) === 'services';
     }
 }

@@ -16,12 +16,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Someone who contacted a shop as a buyer, identified by the WhatsApp number
  * they wrote from. A person ordering from two shops is two customers.
  */
-#[Fillable(['vendor_id', 'phone_number', 'name', 'last_delivery_address', 'last_message_at', 'order_link_sent_at'])]
+#[Fillable(['vendor_id', 'phone_number', 'name', 'preferred_language', 'last_delivery_address', 'last_message_at', 'order_link_sent_at'])]
 #[UseFactory(CustomerFactory::class)]
 class Customer extends Model
 {
     /** @use HasFactory<CustomerFactory> */
     use BelongsToVendor, HasFactory;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'preferred_language' => 'hi',
+    ];
 
     /**
      * @return HasMany<Order, $this>

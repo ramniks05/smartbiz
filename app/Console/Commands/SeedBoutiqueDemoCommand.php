@@ -10,6 +10,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Actions\RegisterVendor;
+use App\Modules\Vendor\Enums\VendorMemberRole;
 use App\Modules\Vendor\Models\Vendor;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -17,10 +18,20 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
 #[Signature('demo:boutique')]
-#[Description('Create or refresh the Meera Boutique demo shop with catalogue, sizes and photos')]
+#[Description('Create or refresh the VIBE Designer Boutique enquiry shop with catalogue, services and photos')]
 class SeedBoutiqueDemoCommand extends Command
 {
-    public const BUSINESS_NAME = 'Meera Boutique';
+    public const BUSINESS_NAME = 'VIBE Designer Boutique';
+
+    public const LEGACY_BUSINESS_NAME = 'Meera Boutique';
+
+    public const OWNER_NAME = 'Suchikka Mangheraa';
+
+    public const ADDRESS = '8B, Galaxy North Avenue 2, Gaur City 2';
+
+    public const CITY = 'Greater Noida';
+
+    public const STATE = 'Uttar Pradesh';
 
     public function handle(
         SyncBusinessTemplates $syncBusinessTemplates,
@@ -32,25 +43,24 @@ class SeedBoutiqueDemoCommand extends Command
     ): int {
         $syncBusinessTemplates->handle();
 
-        $vendor = Vendor::query()->where('business_name', self::BUSINESS_NAME)->first();
+        $vendor = Vendor::query()->where('business_name', self::BUSINESS_NAME)->first()
+            ?? Vendor::query()->where('business_name', self::LEGACY_BUSINESS_NAME)->first();
 
         if ($vendor === null) {
             $vendor = $registerVendor->handle([
                 'business_name' => self::BUSINESS_NAME,
                 'business_type_code' => 'boutique',
-                'owner_name' => 'Demo Owner',
+                'owner_name' => self::OWNER_NAME,
                 'owner_phone' => '7903152429',
-                'city' => 'Pune',
-                'address' => 'Shop 4, FC Road',
-                'settings' => [
-                    'delivery_enabled' => true,
-                    'pickup_enabled' => true,
-                    'delivery_fee_paise' => 5000,
-                    'minimum_order_paise' => 49900,
-                    'pickup_instructions' => 'FC Road shop, 11am–8pm',
-                ],
+                'address' => self::ADDRESS,
+                'city' => self::CITY,
+                'state' => self::STATE,
+                'settings' => $this->shopSettings(),
             ]);
         }
+
+        $this->refreshProfile($vendor, $tenantContext);
+        $this->renameLegacyServices($vendor, $tenantContext);
 
         $created = 0;
 
@@ -73,17 +83,30 @@ class SeedBoutiqueDemoCommand extends Command
                         'sort_order' => $index + 1,
                     ]);
                     $created++;
+                } elseif (($item['properties']['kind'] ?? null) === 'service') {
+                    $tenantContext->run($vendor, function () use ($product, $item, $category, $index): void {
+                        $product->update([
+                            'catalog_category_id' => $category->id,
+                            'description' => $item['description'],
+                            'price_paise' => $item['price_paise'],
+                            'properties' => $item['properties'],
+                            'sort_order' => $index + 1,
+                        ]);
+                    });
                 }
 
                 $this->syncSizes($vendor, $product, $item['sizes'] ?? [], $tenantContext);
 
                 $product = $product->fresh();
-                $demoPhoto = $this->demoPhotoBytes($item['name']);
 
-                if ($demoPhoto !== null) {
-                    $storeProductImage->handle($product, $demoPhoto);
-                } elseif (blank($product->image_path)) {
-                    $storeProductImage->handle($product, $this->photoBytes($item['name'], $item['swatch']));
+                if (! $product->isService()) {
+                    $demoPhoto = $this->demoPhotoBytes($item['name']);
+
+                    if ($demoPhoto !== null) {
+                        $storeProductImage->handle($product, $demoPhoto);
+                    } elseif (blank($product->image_path)) {
+                        $storeProductImage->handle($product, $this->photoBytes($item['name'], $item['swatch']));
+                    }
                 }
             }
         }
@@ -94,6 +117,58 @@ class SeedBoutiqueDemoCommand extends Command
         $this->line('New items added: '.$created);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function shopSettings(): array
+    {
+        return [
+            'delivery_enabled' => true,
+            'pickup_enabled' => true,
+            'delivery_fee_paise' => 5000,
+            'minimum_order_paise' => 49900,
+            'pickup_instructions' => self::ADDRESS.', near Mahagun',
+            'tagline' => 'Designer fashion, customised stitching and personalised styling.',
+        ];
+    }
+
+    private function refreshProfile(Vendor $vendor, TenantContext $tenantContext): void
+    {
+        $settings = array_merge($vendor->settings ?? [], $this->shopSettings());
+
+        if (($settings['instagram_url'] ?? null) === 'https://instagram.com/meeraboutique') {
+            unset($settings['instagram_url']);
+        }
+
+        if (($settings['facebook_url'] ?? null) === 'https://facebook.com/meeraboutique') {
+            unset($settings['facebook_url']);
+        }
+
+        $vendor->update([
+            'business_name' => self::BUSINESS_NAME,
+            'owner_name' => self::OWNER_NAME,
+            'address' => self::ADDRESS,
+            'city' => self::CITY,
+            'state' => self::STATE,
+            'settings' => $settings,
+        ]);
+
+        $tenantContext->run($vendor, function () use ($vendor): void {
+            $vendor->members()
+                ->where('role', VendorMemberRole::Owner)
+                ->update(['name' => self::OWNER_NAME]);
+        });
+    }
+
+    private function renameLegacyServices(Vendor $vendor, TenantContext $tenantContext): void
+    {
+        $tenantContext->run($vendor, function (): void {
+            Product::query()
+                ->whereRaw('LOWER(name) = ?', ['stitching'])
+                ->update(['name' => 'Customised Stitching']);
+        });
     }
 
     /**
@@ -124,7 +199,7 @@ class SeedBoutiqueDemoCommand extends Command
     }
 
     /**
-     * @return array<string, list<array{name: string, price_paise: int, description: string, properties: array<string, string>, swatch: array{0: int, 1: int, 2: int}, sizes?: array<string, int>}>>
+     * @return array<string, list<array{name: string, price_paise: int, description: string, properties: array<string, string>, swatch?: array{0: int, 1: int, 2: int}, sizes?: array<string, int>}>>
      */
     private function catalogue(): array
     {
@@ -147,6 +222,13 @@ class SeedBoutiqueDemoCommand extends Command
                 ['name' => 'Oxidised Jhumka Pair', 'price_paise' => 49900, 'description' => 'Lightweight festive earrings.', 'properties' => ['color' => 'Silver', 'occasion' => 'festive'], 'swatch' => [113, 113, 122]],
                 ['name' => 'Embroidered Potli Bag', 'price_paise' => 79900, 'description' => 'Drawstring bag for functions.', 'properties' => ['fabric' => 'Silk', 'color' => 'Gold', 'occasion' => 'wedding'], 'swatch' => [161, 98, 7]],
                 ['name' => 'Cotton Dupatta', 'price_paise' => 59900, 'description' => 'Match with kurtis, 2.25 metres.', 'properties' => ['fabric' => 'Cotton', 'color' => 'Peach', 'occasion' => 'casual'], 'swatch' => [251, 146, 160]],
+            ],
+            'Services' => [
+                ['name' => 'Customised Stitching', 'price_paise' => 149900, 'description' => 'Designer stitching made to your fit and style.', 'properties' => ['kind' => 'service']],
+                ['name' => 'Suit Stitching', 'price_paise' => 199900, 'description' => 'Perfectly fitted suits, stitched to measure.', 'properties' => ['kind' => 'service']],
+                ['name' => 'Blouse Stitching', 'price_paise' => 79900, 'description' => 'Blouse stitching with a saree or blouse piece.', 'properties' => ['kind' => 'service']],
+                ['name' => 'Alteration', 'price_paise' => 39900, 'description' => 'Fitting, length and size changes.', 'properties' => ['kind' => 'service']],
+                ['name' => 'Personalised Styling', 'price_paise' => 99900, 'description' => 'Styling for everyday elegance or a special occasion.', 'properties' => ['kind' => 'service']],
             ],
         ];
     }

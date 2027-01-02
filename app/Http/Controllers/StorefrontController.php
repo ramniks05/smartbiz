@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\PlaceOrderRequest;
 use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Services\ProductShare;
 use App\Modules\Ordering\Actions\PlaceOrder;
 use App\Modules\Ordering\Enums\Fulfilment;
 use App\Modules\Ordering\Enums\OrderStatus;
@@ -15,6 +16,7 @@ use App\Modules\Ordering\Services\ShopOrderSettings;
 use App\Modules\Ordering\Services\StorefrontLink;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Services\ShopCopy;
+use App\Modules\Vendor\Services\ShopProfile;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -26,7 +28,7 @@ class StorefrontController extends Controller
 {
     public function __construct(private TenantContext $tenantContext) {}
 
-    public function show(Customer $customer, StorefrontLink $storefrontLink, ShopCopy $shopCopy): View
+    public function show(Customer $customer, StorefrontLink $storefrontLink, ShopCopy $shopCopy, ShopProfile $shopProfile, ProductShare $productShare): View
     {
         $vendor = $customer->vendor;
         $vendor->loadMissing('businessType');
@@ -51,6 +53,9 @@ class StorefrontController extends Controller
             'placeOrderUrl' => $storefrontLink->placeOrder($customer),
             'askForPhone' => false,
             'copy' => $shopCopy->forVendor($vendor),
+            'facebookUrl' => $shopProfile->facebookUrl($vendor),
+            'instagramUrl' => $shopProfile->instagramUrl($vendor),
+            'productShare' => $productShare,
         ]);
     }
 

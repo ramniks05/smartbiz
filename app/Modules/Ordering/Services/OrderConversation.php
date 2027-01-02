@@ -18,6 +18,8 @@ class OrderConversation
 
     public const NOTE_FORWARDED_PREFIX = '✅ Aapka message';
 
+    public const NOTE_FORWARDED_PREFIX_EN = '✅ Your message has been sent to';
+
     /**
      * Small talk that needs no answer from the shop.
      *

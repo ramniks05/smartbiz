@@ -22,6 +22,22 @@
     <header class="shop">
         <h1>{{ $vendor->business_name }}</h1>
         <p>Shop code {{ $vendor->shop_code }}{{ $vendor->city ? ' · '.$vendor->city : '' }}</p>
+        @if (! empty($vendor->settings['tagline']))
+            <p>{{ $vendor->settings['tagline'] }}</p>
+        @endif
+        @if ($vendor->address)
+            <p>{{ $vendor->address }}</p>
+        @endif
+        @if (! empty($instagramUrl) || ! empty($facebookUrl))
+            <div class="socials">
+                @if (! empty($instagramUrl))
+                    <a href="{{ $instagramUrl }}" target="_blank" rel="noopener noreferrer">Instagram</a>
+                @endif
+                @if (! empty($facebookUrl))
+                    <a href="{{ $facebookUrl }}" target="_blank" rel="noopener noreferrer">Facebook</a>
+                @endif
+            </div>
+        @endif
     </header>
 
     <form method="POST" action="{{ $placeOrderUrl }}" class="page" id="order-form">
@@ -76,10 +92,15 @@
                 @php
                     $variants = $product->variants;
                     $imageUrl = $product->imageUrl();
+                    $productUrl = route('menu.product', [$vendor->shop_code, $product->id]);
+                    $shareText = isset($productShare) ? $productShare->text($vendor, $product) : $product->name;
                     $detailBits = array_filter([
                         $product->properties['fabric'] ?? null,
                         $product->properties['color'] ?? null,
                     ]);
+                    $isService = $product->isService();
+                    $canOpenProduct = ($copy['theme'] ?? '') === 'boutique' && ! $isService;
+                    $placeholder = $isService ? '✂️' : $copy['placeholder'];
                 @endphp
 
                 @if ($variants->isEmpty())
@@ -96,6 +117,9 @@
                                 @endif
                                 {{ $product->name }}
                             </div>
+                            @if ($isService)
+                                <div class="item-desc">Service · chahiye to ADD karein, nahi to skip karein</div>
+                            @endif
                             @if ($product->description)
                                 <div class="item-desc">{{ $product->description }}</div>
                             @endif
@@ -103,12 +127,22 @@
                                 <div class="item-desc">{{ implode(' · ', $detailBits) }}</div>
                             @endif
                             <div class="item-price">{{ Money::format($product->price_paise) }}</div>
+                            @if ($canOpenProduct)
+                                <div class="item-actions">
+                                    <a href="{{ $productUrl }}">Open</a>
+                                    <button type="button" class="share-product" data-share-title="{{ $product->name }}" data-share-text="{{ $shareText }}" data-share-url="{{ $productUrl }}">Share</button>
+                                </div>
+                            @endif
                         </div>
                         <div class="item-side">
                             @if ($imageUrl)
-                                <img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy">
+                                @if ($canOpenProduct)
+                                    <a class="item-photo-link" href="{{ $productUrl }}"><img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy"></a>
+                                @else
+                                    <img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy">
+                                @endif
                             @else
-                                <div class="item-photo placeholder" aria-hidden="true">{{ $copy['placeholder'] }}</div>
+                                <div class="item-photo placeholder" aria-hidden="true">{{ $placeholder }}</div>
                             @endif
                             <button type="button" class="add-btn" data-add="{{ $product->id }}">ADD</button>
                             <div class="stepper">
@@ -122,7 +156,11 @@
                     <div class="item-group">
                         <div class="item-group-head">
                             @if ($imageUrl)
-                                <img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy">
+                                @if ($canOpenProduct)
+                                    <a class="item-photo-link" href="{{ $productUrl }}"><img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy"></a>
+                                @else
+                                    <img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy">
+                                @endif
                             @else
                                 <div class="item-photo placeholder" aria-hidden="true">{{ $copy['placeholder'] }}</div>
                             @endif
@@ -133,6 +171,12 @@
                                 @endif
                                 @if ($detailBits !== [])
                                     <div class="item-desc">{{ implode(' · ', $detailBits) }}</div>
+                                @endif
+                                @if ($canOpenProduct)
+                                    <div class="item-actions">
+                                        <a href="{{ $productUrl }}">Open</a>
+                                        <button type="button" class="share-product" data-share-title="{{ $product->name }}" data-share-text="{{ $shareText }}" data-share-url="{{ $productUrl }}">Share</button>
+                                    </div>
                                 @endif
                             </div>
                         </div>
@@ -294,6 +338,20 @@
             form.addEventListener('submit', function () {
                 document.getElementById('submit').disabled = true;
                 document.getElementById('submit').textContent = 'Bhej rahe hain...';
+            });
+            document.querySelectorAll('.share-product').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    var payload = { title: button.dataset.shareTitle, text: button.dataset.shareText, url: button.dataset.shareUrl };
+                    if (navigator.share) {
+                        navigator.share(payload).catch(function () {});
+                        return;
+                    }
+                    if (navigator.clipboard) {
+                        navigator.clipboard.writeText(payload.text).then(function () {
+                            button.textContent = 'Copied';
+                        });
+                    }
+                });
             });
             refresh();
         })();

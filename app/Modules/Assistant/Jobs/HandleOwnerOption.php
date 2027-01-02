@@ -16,6 +16,7 @@ use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
 use App\Modules\Vendor\Services\ShopCopy;
+use App\Modules\Vendor\Services\ShopProfile;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Services\VendorMessenger;
@@ -53,7 +54,7 @@ class HandleOwnerOption implements ShouldQueue
 
     public function __construct(public InboundEvent $event, public string $option) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, AuditLogger $auditLogger, OrderButtons $orderButtons, OrderMessages $orderMessages, StorefrontLink $storefrontLink, ShopCopy $shopCopy): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, AuditLogger $auditLogger, OrderButtons $orderButtons, OrderMessages $orderMessages, StorefrontLink $storefrontLink, ShopCopy $shopCopy, ShopProfile $shopProfile): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -62,7 +63,7 @@ class HandleOwnerOption implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $auditLogger, $orderButtons, $orderMessages, $storefrontLink, $shopCopy): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $auditLogger, $orderButtons, $orderMessages, $storefrontLink, $shopCopy, $shopProfile): void {
             $member = VendorMember::query()->handlesOrders()->where('phone_number', $event->sender_phone_number)->first();
 
             if ($member === null) {
@@ -70,7 +71,7 @@ class HandleOwnerOption implements ShouldQueue
             }
 
             if ($this->option === OwnerMenu::SHARE) {
-                $this->sendShopLink($vendor, $messenger, $storefrontLink, $shopCopy);
+                $this->sendShopLink($vendor, $messenger, $storefrontLink, $shopCopy, $shopProfile);
 
                 return;
             }
@@ -251,13 +252,13 @@ class HandleOwnerOption implements ShouldQueue
         }
     }
 
-    private function sendShopLink(Vendor $vendor, VendorMessenger $messenger, StorefrontLink $storefrontLink, ShopCopy $shopCopy): void
+    private function sendShopLink(Vendor $vendor, VendorMessenger $messenger, StorefrontLink $storefrontLink, ShopCopy $shopCopy, ShopProfile $shopProfile): void
     {
         $copy = $shopCopy->forVendor($vendor);
         $centralNumber = preg_replace('/\D/', '', (string) config('smartbiz.whatsapp.central_display_number'));
         $orderText = "{$vendor->shop_code} {$copy['catalog_lower']}";
 
-        $messenger->sendText($vendor, $this->event->sender_phone_number, "🔗 Neeche wala message customers ko forward kijiye, ya WhatsApp status aur groups mein daaliye. Customer tap karke seedha aapka {$copy['catalog_lower']} khol payenge.", $this->event);
+        $messenger->sendText($vendor, $this->event->sender_phone_number, "🔗 Neeche wala message customers ko forward kijiye, ya WhatsApp status aur groups mein daaliye. Customer tap karke seedha aapka {$copy['catalog_lower']} khol payenge.\nFacebook ya Instagram link save karne ke liye likhiye, jaise: *instagram meeraboutique*. Product share karna ho to naam ke saath *share* likhiye.", $this->event);
 
         $messenger->sendText($vendor, $this->event->sender_phone_number, implode("\n", array_filter([
             "{$copy['emoji']} *{$vendor->business_name}* se ab WhatsApp par order kijiye!",
@@ -266,6 +267,7 @@ class HandleOwnerOption implements ShouldQueue
             $centralNumber !== '' ? 'WhatsApp se order karna ho to: https://wa.me/'.$centralNumber.'?text='.rawurlencode($orderText) : null,
             $centralNumber !== '' ? "Ya +{$centralNumber} par *{$orderText}* likhkar bhejiye." : "Hamare WhatsApp number par *{$orderText}* likhkar bhejiye.",
             '💵 Cash on Delivery',
+            ...$shopProfile->shareLines($vendor),
         ], fn (?string $line): bool => $line !== null)), $this->event);
     }
 }

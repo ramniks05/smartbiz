@@ -27,4 +27,13 @@ class ProductFactory extends Factory
             'properties' => ['food_preference' => 'veg'],
         ];
     }
+
+    public function service(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'name' => 'Stitching',
+            'price_paise' => 49900,
+            'properties' => ['kind' => 'service'],
+        ]);
+    }
 }

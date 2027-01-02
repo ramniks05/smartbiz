@@ -22,6 +22,7 @@ class CustomerFactory extends Factory
             'vendor_id' => Vendor::factory(),
             'phone_number' => '91'.fake()->unique()->numerify('9#########'),
             'name' => fake()->firstName(),
+            'preferred_language' => 'hi',
             'last_message_at' => now(),
         ];
     }

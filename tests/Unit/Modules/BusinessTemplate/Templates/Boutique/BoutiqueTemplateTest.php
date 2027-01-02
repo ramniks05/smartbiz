@@ -13,6 +13,7 @@ class BoutiqueTemplateTest extends TestCase
 
         $this->assertSame('boutique', $template->code());
         $this->assertSame('Catalogue', $template->terminology()['catalog']);
+        $this->assertContains('kind', array_map(fn ($field) => $field->key, $template->productFields()));
         $this->assertContains('fabric', array_map(fn ($field) => $field->key, $template->productFields()));
         $this->assertNotContains('food_preference', array_map(fn ($field) => $field->key, $template->productFields()));
         $this->assertTrue($template->vendorSettingFields()[4]->default);

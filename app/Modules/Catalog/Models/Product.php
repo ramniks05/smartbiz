@@ -84,6 +84,14 @@ class Product extends Model
     }
 
     /**
+     * Boutique stitching, alteration and similar work, sold beside clothes.
+     */
+    public function isService(): bool
+    {
+        return ($this->properties['kind'] ?? null) === 'service';
+    }
+
+    /**
      * Section by section in the sections' order, then each dish's position;
      * dishes without a section come last.
      */

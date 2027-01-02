@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 Route::view('/', 'home')->name('home');
 
 Route::get('m/{shopCode}', [PublicMenuController::class, 'show'])->name('menu.show');
+Route::get('m/{shopCode}/p/{product}', [PublicMenuController::class, 'showProduct'])->whereNumber('product')->name('menu.product');
 Route::post('m/{shopCode}', [PublicMenuController::class, 'store'])->middleware('throttle:10,1')->name('menu.store');
 
 Route::middleware('signed')->prefix('order')->name('storefront.')->group(function () {

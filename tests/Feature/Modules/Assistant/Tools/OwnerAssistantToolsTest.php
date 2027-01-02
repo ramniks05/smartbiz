@@ -7,8 +7,11 @@ use App\Modules\Assistant\Tools\ListMenu;
 use App\Modules\Assistant\Tools\MessageCustomer;
 use App\Modules\Assistant\Tools\SetAcceptingOrders;
 use App\Modules\Assistant\Tools\SetProductStatus;
+use App\Modules\Assistant\Tools\ShareProduct;
 use App\Modules\Assistant\Tools\UpdateProductPrice;
+use App\Modules\Assistant\Tools\UpdateShopProfile;
 use App\Modules\Audit\Models\AuditLog;
+use App\Modules\BusinessTemplate\Actions\SyncBusinessTemplates;
 use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\CatalogCategory;
 use App\Modules\Catalog\Models\Product;
@@ -190,5 +193,65 @@ class OwnerAssistantToolsTest extends TestCase
 
         $this->assertSame('New orders are now paused.', (string) $result);
         $this->assertFalse($this->vendor->fresh()->is_accepting_orders);
+    }
+
+    public function test_update_shop_profile_saves_instagram_and_facebook_links(): void
+    {
+        $result = app()->make(UpdateShopProfile::class, ['vendor' => $this->vendor, 'member' => $this->owner])
+            ->handle(new Request(['instagram_url' => '@meeraboutique', 'facebook_url' => 'facebook.com/meeraboutique']));
+
+        $this->vendor->refresh();
+        $this->assertSame('https://instagram.com/meeraboutique', $this->vendor->settings['instagram_url']);
+        $this->assertSame('https://facebook.com/meeraboutique', $this->vendor->settings['facebook_url']);
+        $this->assertStringContainsString('https://instagram.com/meeraboutique', (string) $result);
+        $this->assertSame('vendor.profile_updated', AuditLog::where('action', 'vendor.profile_updated')->sole()->action);
+    }
+
+    public function test_add_menu_item_creates_a_boutique_service_from_the_services_section(): void
+    {
+        app(SyncBusinessTemplates::class)->handle();
+        $boutique = Vendor::factory()->boutique()->create();
+        app(TenantContext::class)->set($boutique);
+        $owner = VendorMember::factory()->for($boutique)->owner()->create();
+
+        $result = app()->make(AddMenuItem::class, ['vendor' => $boutique, 'member' => $owner])
+            ->handle(new Request(['name' => 'Stitching', 'price_rupees' => 500, 'section' => 'Services']));
+
+        $product = Product::where('name', 'Stitching')->sole();
+
+        $this->assertSame('Stitching added to the menu at ₹500 in Services.', (string) $result);
+        $this->assertTrue($product->isService());
+        $this->assertSame('Services', $product->category?->name);
+        $this->assertSame(50000, $product->price_paise);
+    }
+
+    public function test_list_menu_marks_boutique_services(): void
+    {
+        app(SyncBusinessTemplates::class)->handle();
+        $boutique = Vendor::factory()->boutique()->create();
+        app(TenantContext::class)->set($boutique);
+        $this->product(['name' => 'Stitching', 'price_paise' => 49900, 'properties' => ['kind' => 'service']], $boutique);
+
+        $menu = json_decode((string) app()->make(ListMenu::class, ['vendor' => $boutique])->handle(new Request), true);
+
+        $this->assertSame('service', $menu[0]['kind']);
+        $this->assertSame('Stitching', $menu[0]['name']);
+    }
+
+    public function test_share_product_includes_the_product_page_and_saved_profile_links(): void
+    {
+        $this->vendor->update(['settings' => [
+            'instagram_url' => 'https://instagram.com/meeraboutique',
+            'facebook_url' => 'https://facebook.com/meeraboutique',
+        ]]);
+        $product = $this->product(['name' => 'Cotton Kurti', 'price_paise' => 129900]);
+
+        $result = (string) app()->make(ShareProduct::class, ['vendor' => $this->vendor])
+            ->handle(new Request(['product_id' => $product->id]));
+
+        $this->assertStringContainsString('Cotton Kurti', $result);
+        $this->assertStringContainsString(route('menu.product', [$this->vendor->shop_code, $product->id]), $result);
+        $this->assertStringContainsString('Instagram: https://instagram.com/meeraboutique', $result);
+        $this->assertStringContainsString('Facebook: https://facebook.com/meeraboutique', $result);
     }
 }

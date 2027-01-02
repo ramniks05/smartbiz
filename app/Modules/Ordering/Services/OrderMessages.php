@@ -15,8 +15,23 @@ use Illuminate\Support\Str;
  */
 class OrderMessages
 {
-    public function placedForCustomer(Order $order, Vendor $vendor): string
+    public function placedForCustomer(Order $order, Vendor $vendor, string $language = CustomerLanguage::Hindi): string
     {
+        if ($language === CustomerLanguage::English) {
+            return implode("\n", [
+                "✅ *Order #{$order->order_number} received!*",
+                '',
+                $this->itemLines($order),
+                ...$this->totalLines($order, $language),
+                '',
+                $this->fulfilmentLine($order, $language),
+                'Payment: Cash on Delivery',
+                '',
+                "{$vendor->business_name} will confirm your order shortly. 🙏",
+                'Ordered by mistake? Tap *Order cancel* below before the shop confirms.',
+            ]);
+        }
+
         return implode("\n", [
             "✅ *Order #{$order->order_number} mil gaya!*",
             '',
@@ -64,8 +79,12 @@ class OrderMessages
         return "🏪 *{$vendor->business_name}* · Order #{$order->order_number}\n".Str::limit(trim($message), 900);
     }
 
-    public function noteForwardedForCustomer(Vendor $vendor): string
+    public function noteForwardedForCustomer(Vendor $vendor, string $language = CustomerLanguage::Hindi): string
     {
+        if ($language === CustomerLanguage::English) {
+            return OrderConversation::NOTE_FORWARDED_PREFIX_EN." *{$vendor->business_name}*. Their reply will come here.";
+        }
+
         return OrderConversation::NOTE_FORWARDED_PREFIX." *{$vendor->business_name}* ko bhej diya hai. Jawab yahin aayega.";
     }
 
@@ -74,8 +93,14 @@ class OrderMessages
         return "🚫 Customer {$order->customer_name} ne order #{$order->order_number} cancel kar diya. Ise banane ki zaroorat nahi.";
     }
 
-    public function cannotCancelForCustomer(Order $order, Vendor $vendor): string
+    public function cannotCancelForCustomer(Order $order, Vendor $vendor, string $language = CustomerLanguage::Hindi): string
     {
+        if ($language === CustomerLanguage::English) {
+            $contact = filled($vendor->contact_phone) ? " Please contact the shop: {$vendor->contact_phone}" : '';
+
+            return "Order #{$order->order_number} is already {$order->status->label($language)}, so it cannot be cancelled here.{$contact}";
+        }
+
         $contact = filled($vendor->contact_phone) ? " Shop se baat karein: {$vendor->contact_phone}" : '';
 
         return "Order #{$order->order_number} ab {$order->status->label()} hai, isliye yahan se cancel nahi ho sakta.{$contact}";
@@ -98,11 +123,23 @@ class OrderMessages
         return "{$message} Customer ko bata diya hai.";
     }
 
-    public function statusForCustomer(Order $order, Vendor $vendor, ?string $reason = null): string
+    public function statusForCustomer(Order $order, Vendor $vendor, ?string $reason = null, string $language = CustomerLanguage::Hindi): string
     {
         $number = "#{$order->order_number}";
 
-        $message = match ($order->status) {
+        $message = $language === CustomerLanguage::English
+            ? match ($order->status) {
+                OrderStatus::Accepted => "👨‍🍳 Your order {$number} is confirmed! {$vendor->business_name} is preparing it.",
+                OrderStatus::Rejected => "😔 Sorry, {$vendor->business_name} cannot take your order {$number} right now.",
+                OrderStatus::Ready => $order->fulfilment === Fulfilment::Pickup
+                    ? "🎉 Your order {$number} is ready for pickup. Payment: ".Money::format($order->total_paise).' cash.'
+                    : "🎉 Your order {$number} is ready and will leave shortly.",
+                OrderStatus::OutForDelivery => "🛵 Your order {$number} is out for delivery. Payment: ".Money::format($order->total_paise).' cash.',
+                OrderStatus::Completed => "🙏 Order {$number} is complete. Thank you for ordering from {$vendor->business_name}!",
+                OrderStatus::Cancelled => "❌ Your order {$number} has been cancelled.",
+                OrderStatus::Placed => "Your order {$number} has been received.",
+            }
+        : match ($order->status) {
             OrderStatus::Accepted => "👨‍🍳 Aapka order {$number} confirm ho gaya hai! {$vendor->business_name} ise taiyaar kar raha hai.",
             OrderStatus::Rejected => "😔 Maaf kijiye, {$vendor->business_name} abhi aapka order {$number} nahi le sakta.",
             OrderStatus::Ready => $order->fulfilment === Fulfilment::Pickup
@@ -114,7 +151,13 @@ class OrderMessages
             OrderStatus::Placed => "Aapka order {$number} mil gaya hai.",
         };
 
-        return filled($reason) ? "{$message}\nKaaran: {$reason}" : $message;
+        if (! filled($reason)) {
+            return $message;
+        }
+
+        return $language === CustomerLanguage::English
+            ? "{$message}\nReason: {$reason}"
+            : "{$message}\nKaaran: {$reason}";
     }
 
     private function itemLines(Order $order): string
@@ -127,7 +170,7 @@ class OrderMessages
     /**
      * @return list<string>
      */
-    private function totalLines(Order $order): array
+    private function totalLines(Order $order, string $language = CustomerLanguage::Hindi): array
     {
         $lines = [];
 
@@ -140,10 +183,12 @@ class OrderMessages
         return $lines;
     }
 
-    private function fulfilmentLine(Order $order): string
+    private function fulfilmentLine(Order $order, string $language = CustomerLanguage::Hindi): string
     {
-        return $order->fulfilment === Fulfilment::Delivery
-            ? "Delivery: {$order->delivery_address}"
-            : 'Pickup: dukaan se';
+        if ($order->fulfilment === Fulfilment::Delivery) {
+            return "Delivery: {$order->delivery_address}";
+        }
+
+        return $language === CustomerLanguage::English ? 'Pickup: from the shop' : 'Pickup: dukaan se';
     }
 }
