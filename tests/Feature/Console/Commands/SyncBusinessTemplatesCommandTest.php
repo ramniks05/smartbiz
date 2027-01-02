@@ -21,6 +21,9 @@ class SyncBusinessTemplatesCommandTest extends TestCase
         $this->assertSame(1, $businessType->current_version);
         $this->assertSame('Menu', $snapshot->configuration['terminology']['catalog']);
         $this->assertContains('food_preference', array_column($snapshot->configuration['product_fields'], 'key'));
+
+        $boutique = BusinessType::where('code', 'boutique')->sole();
+        $this->assertSame('Catalogue', $boutique->templateVersions()->sole()->configuration['terminology']['catalog']);
     }
 
     public function test_running_twice_does_not_duplicate_versions(): void
@@ -28,7 +31,7 @@ class SyncBusinessTemplatesCommandTest extends TestCase
         $this->artisan('business-templates:sync')->assertSuccessful();
         $this->artisan('business-templates:sync')->assertSuccessful();
 
-        $this->assertSame(1, BusinessType::count());
-        $this->assertSame(1, BusinessTemplateVersion::count());
+        $this->assertSame(2, BusinessType::count());
+        $this->assertSame(2, BusinessTemplateVersion::count());
     }
 }

@@ -7,6 +7,7 @@
     <title>@yield('title') · DC SmartBiz</title>
     <style>
         :root { --green: #15803d; --green-dark: #166534; --red: #dc2626; --ink: #1c1917; --muted: #78716c; --line: #e7e5e4; --bg: #fafaf9; --card: #ffffff; }
+        body.boutique { --green: #9d174d; --green-dark: #831843; --bg: #fdf2f8; --line: #fbcfe8; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); -webkit-text-size-adjust: 100%; }
         .page { max-width: 560px; margin: 0 auto; padding: 12px 16px 120px; }
@@ -19,6 +20,13 @@
         .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px; }
         .item { display: flex; gap: 12px; align-items: flex-start; padding: 16px 0; border-bottom: 1px solid var(--line); }
         .item:last-child { border-bottom: 0; }
+        .item-group { padding: 16px 0; border-bottom: 1px solid var(--line); }
+        .item-group:last-child { border-bottom: 0; }
+        .item-group-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
+        .item-group .item-photo { width: 88px; height: 88px; }
+        .size-item { padding: 10px 0 10px 0; }
+        .item-side.compact { width: auto; }
+        .item-side.compact .add-btn, .item-side.compact .stepper { margin-top: 0; }
         .item input[type=checkbox] { position: absolute; opacity: 0; pointer-events: none; }
         .item-main { flex: 1; min-width: 0; }
         .item-name { font-weight: 700; display: flex; align-items: center; gap: 6px; font-size: 15px; }
@@ -64,7 +72,7 @@
         .muted { color: var(--muted); }
     </style>
 </head>
-<body>
+<body class="@yield('body_class')">
     @yield('content')
 </body>
 </html>

@@ -5,6 +5,7 @@ namespace App\Modules\Assistant\Services;
 use App\Modules\Vendor\Enums\VendorMemberRole;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
+use App\Modules\Vendor\Services\ShopCopy;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
 
 /**
@@ -37,7 +38,7 @@ class OwnerMenu
         'owner:sales_week' => ['section' => 'Reports', 'title' => '📈 Is hafte ki report', 'description' => 'Monday se ab tak, pichhle hafte se tulna', 'prompt' => 'Is hafte ki sales report do.', 'owner_only' => true],
         'owner:sales_month' => ['section' => 'Reports', 'title' => '🗓️ Is mahine ki report', 'description' => 'Mahine ki sale, pichhle mahine se tulna', 'prompt' => 'Is mahine ki sales report do.', 'owner_only' => true],
         self::STOCK => ['section' => 'Shop', 'title' => '🍽️ Menu / Item khatam', 'description' => 'Items, daam aur khatam/wapas ek tap mein'],
-        'owner:add_item' => ['section' => 'Shop', 'title' => '➕ Naya item add karein', 'description' => 'Menu mein nayi dish jodiye', 'prompt' => 'Main menu mein naya item add karna chahta hoon. Mujhse zaroori details poochho.'],
+        'owner:add_item' => ['section' => 'Shop', 'title' => '➕ Naya item add karein', 'description' => 'Catalogue mein naya item jodiye', 'prompt' => 'Main catalogue mein naya item add karna chahta hoon. Mujhse zaroori details poochho.'],
         'owner:pause' => ['section' => 'Shop', 'title' => '⏸️ Orders band karein', 'description' => 'Thodi der ke liye naye orders rokiye', 'prompt' => 'Naye orders lena band karo.'],
         'owner:resume' => ['section' => 'Shop', 'title' => '▶️ Orders chalu karein', 'description' => 'Naye orders phir se lijiye', 'prompt' => 'Naye orders lena chalu karo.'],
         self::SHARE => ['section' => 'Shop', 'title' => '🔗 Mera shop link', 'description' => 'Customers ko bhejne layak order link'],
@@ -53,9 +54,18 @@ class OwnerMenu
 
     public function message(Vendor $vendor, VendorMember $member): InteractiveMessage
     {
+        $copy = app(ShopCopy::class)->forVendor($vendor);
         $sections = [];
 
         foreach ($this->rowsFor($vendor, $member) as $id => $row) {
+            if ($id === self::STOCK) {
+                $row['title'] = $copy['emoji'].' '.$copy['catalog'].' / Item khatam';
+            }
+
+            if ($id === 'owner:add_item') {
+                $row['description'] = $copy['catalog'].' mein naya item jodiye';
+            }
+
             $sections[$row['section']][] = ['id' => $id, 'title' => $row['title'], 'description' => $row['description']];
         }
 
@@ -88,6 +98,10 @@ class OwnerMenu
             if ($text !== null && trim($text) === $row['title']) {
                 return $id;
             }
+        }
+
+        if ($text !== null && str_contains(trim($text), 'Item khatam')) {
+            return self::STOCK;
         }
 
         return null;

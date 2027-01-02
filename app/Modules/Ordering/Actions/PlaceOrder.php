@@ -4,6 +4,7 @@ namespace App\Modules\Ordering\Actions;
 
 use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Ordering\Enums\Fulfilment;
 use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Enums\PaymentMethod;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Turns a customer's selection into an order. Names and prices always come
- * from the shop's current menu, never from the submitted form.
+ * from the shop's current catalogue, never from the submitted form.
  */
 class PlaceOrder
 {
@@ -27,7 +28,8 @@ class PlaceOrder
 
     /**
      * @param  array{
-     *     quantities: array<int|string, int>,
+     *     lines?: list<array{product_id: int, variant_id?: ?int, quantity: int}>,
+     *     quantities?: array<int|string, int>,
      *     fulfilment: Fulfilment,
      *     customer_name: string,
      *     delivery_address?: ?string,
@@ -57,7 +59,7 @@ class PlaceOrder
                 throw ValidationException::withMessages(['delivery_address' => 'Please enter the delivery address.']);
             }
 
-            $lines = $this->orderLines($vendor, $data['quantities']);
+            $lines = $this->orderLines($vendor, $this->requestedLines($data));
             $subtotalPaise = array_sum(array_column($lines, 'line_total_paise'));
 
             if ($subtotalPaise < $settings->minimumOrderPaise()) {
@@ -102,50 +104,107 @@ class PlaceOrder
     }
 
     /**
-     * @param  array<int|string, int>  $quantities  Product ID => quantity.
-     * @return list<array{vendor_id: int, product_id: int, name: string, unit_price_paise: int, quantity: int, line_total_paise: int}>
+     * @param  array<string, mixed>  $data
+     * @return list<array{product_id: int, variant_id: ?int, quantity: int}>
      */
-    private function orderLines(Vendor $vendor, array $quantities): array
+    private function requestedLines(array $data): array
     {
-        $quantities = array_filter(
-            array_map('intval', $quantities),
-            fn (int $quantity): bool => $quantity > 0,
-        );
+        if (isset($data['lines'])) {
+            return array_values(array_map(fn (array $line): array => [
+                'product_id' => (int) $line['product_id'],
+                'variant_id' => isset($line['variant_id']) ? (int) $line['variant_id'] : null,
+                'quantity' => (int) $line['quantity'],
+            ], $data['lines']));
+        }
 
-        if ($quantities === []) {
+        $lines = [];
+
+        foreach ($data['quantities'] ?? [] as $productId => $quantity) {
+            $lines[] = [
+                'product_id' => (int) $productId,
+                'variant_id' => null,
+                'quantity' => (int) $quantity,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  list<array{product_id: int, variant_id: ?int, quantity: int}>  $requestedLines
+     * @return list<array{vendor_id: int, product_id: int, product_variant_id: ?int, name: string, unit_price_paise: int, quantity: int, line_total_paise: int}>
+     */
+    private function orderLines(Vendor $vendor, array $requestedLines): array
+    {
+        $requestedLines = array_values(array_filter(
+            $requestedLines,
+            fn (array $line): bool => $line['quantity'] > 0,
+        ));
+
+        if ($requestedLines === []) {
             throw ValidationException::withMessages(['quantities' => 'Please select at least one item.']);
         }
 
-        if (max($quantities) > ShopOrderSettings::MAX_QUANTITY_PER_ITEM) {
+        if (max(array_column($requestedLines, 'quantity')) > ShopOrderSettings::MAX_QUANTITY_PER_ITEM) {
             throw ValidationException::withMessages(['quantities' => 'You can order up to '.ShopOrderSettings::MAX_QUANTITY_PER_ITEM.' of each item.']);
         }
 
+        $productIds = array_values(array_unique(array_column($requestedLines, 'product_id')));
         $products = Product::query()
+            ->with(['variants' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('id')])
             ->where('vendor_id', $vendor->id)
             ->where('status', ProductStatus::Active)
-            ->whereIn('id', array_keys($quantities))
+            ->whereIn('id', $productIds)
             ->get()
             ->keyBy('id');
 
-        if ($products->count() !== count($quantities)) {
+        if ($products->count() !== count($productIds)) {
             throw ValidationException::withMessages(['quantities' => 'Some items are no longer available. Please refresh the menu.']);
         }
 
         $lines = [];
 
-        foreach ($quantities as $productId => $quantity) {
-            $product = $products[$productId];
+        foreach ($requestedLines as $requested) {
+            $product = $products[$requested['product_id']];
+            $variant = $this->variantFor($product, $requested['variant_id']);
+            $unitPricePaise = $variant?->price_paise ?? $product->price_paise;
 
             $lines[] = [
                 'vendor_id' => $vendor->id,
                 'product_id' => $product->id,
-                'name' => $product->name,
-                'unit_price_paise' => $product->price_paise,
-                'quantity' => $quantity,
-                'line_total_paise' => $product->price_paise * $quantity,
+                'product_variant_id' => $variant?->id,
+                'name' => $variant === null ? $product->name : "{$product->name} ({$variant->name})",
+                'unit_price_paise' => $unitPricePaise,
+                'quantity' => $requested['quantity'],
+                'line_total_paise' => $unitPricePaise * $requested['quantity'],
             ];
         }
 
         return $lines;
+    }
+
+    private function variantFor(Product $product, ?int $variantId): ?ProductVariant
+    {
+        $variants = $product->variants;
+
+        if ($variants->isEmpty()) {
+            if ($variantId !== null) {
+                throw ValidationException::withMessages(['quantities' => 'Some items are no longer available. Please refresh the menu.']);
+            }
+
+            return null;
+        }
+
+        if ($variantId === null) {
+            throw ValidationException::withMessages(['quantities' => 'Please choose a size for '.$product->name.'.']);
+        }
+
+        $variant = $variants->firstWhere('id', $variantId);
+
+        if ($variant === null) {
+            throw ValidationException::withMessages(['quantities' => 'Some items are no longer available. Please refresh the menu.']);
+        }
+
+        return $variant;
     }
 }

@@ -6,9 +6,17 @@
 
 @php
     $selectedFulfilment = old('fulfilment', $fulfilmentOptions[0]->value);
+    $copy = $copy ?? [
+        'catalog' => 'Menu',
+        'catalog_lower' => 'menu',
+        'placeholder' => '🍽️',
+        'notes_example' => 'Jaise: kam teekha',
+        'theme' => 'kitchen',
+    ];
 @endphp
 
 @section('title', $vendor->business_name)
+@section('body_class', $copy['theme'])
 
 @section('content')
     <header class="shop">
@@ -44,17 +52,17 @@
         @endif
 
         @if ($products->isEmpty())
-            <h2>Menu</h2>
-            <div class="card"><p class="muted center">Menu abhi taiyaar ho raha hai.</p></div>
+            <h2>{{ $copy['catalog'] }}</h2>
+            <div class="card"><p class="muted center">{{ $copy['catalog'] }} abhi taiyaar ho raha hai.</p></div>
         @endif
 
         @php
-            $unsectionedLabel = $products->contains(fn ($product) => $product->category !== null) ? 'Aur items' : 'Menu';
+            $unsectionedLabel = $products->contains(fn ($product) => $product->category !== null) ? 'Aur items' : $copy['catalog'];
             $sections = $products->groupBy(fn ($product) => $product->category?->name ?? $unsectionedLabel);
         @endphp
 
         @if ($sections->count() > 1)
-            <nav class="cats" aria-label="Menu sections">
+            <nav class="cats" aria-label="{{ $copy['catalog'] }} sections">
                 @foreach ($sections as $section => $sectionProducts)
                     <a href="#section-{{ $loop->index }}">{{ $section }}</a>
                 @endforeach
@@ -66,38 +74,94 @@
         <div class="card">
             @foreach ($sectionProducts as $product)
                 @php
-                    $isSelected = (bool) old("items.{$product->id}.selected");
-                    $quantity = (int) old("items.{$product->id}.quantity", 1) ?: 1;
+                    $variants = $product->variants;
                     $imageUrl = $product->imageUrl();
+                    $detailBits = array_filter([
+                        $product->properties['fabric'] ?? null,
+                        $product->properties['color'] ?? null,
+                    ]);
                 @endphp
-                <div class="item {{ $isSelected ? 'selected' : '' }}" data-price="{{ $product->price_paise }}">
-                    <input type="checkbox" name="items[{{ $product->id }}][selected]" value="1" id="item-{{ $product->id }}" @checked($isSelected) aria-label="Select {{ $product->name }}">
-                    <div class="item-main">
-                        <div class="item-name">
-                            @if (isset($product->properties['food_preference']))
-                                <span class="diet {{ $product->properties['food_preference'] }}" title="{{ str_replace('_', ' ', $product->properties['food_preference']) }}"></span>
+
+                @if ($variants->isEmpty())
+                    @php
+                        $isSelected = (bool) old("items.{$product->id}.selected");
+                        $quantity = (int) old("items.{$product->id}.quantity", 1) ?: 1;
+                    @endphp
+                    <div class="item {{ $isSelected ? 'selected' : '' }}" data-price="{{ $product->price_paise }}">
+                        <input type="checkbox" name="items[{{ $product->id }}][selected]" value="1" id="item-{{ $product->id }}" @checked($isSelected) aria-label="Select {{ $product->name }}">
+                        <div class="item-main">
+                            <div class="item-name">
+                                @if (isset($product->properties['food_preference']))
+                                    <span class="diet {{ $product->properties['food_preference'] }}" title="{{ str_replace('_', ' ', $product->properties['food_preference']) }}"></span>
+                                @endif
+                                {{ $product->name }}
+                            </div>
+                            @if ($product->description)
+                                <div class="item-desc">{{ $product->description }}</div>
                             @endif
-                            {{ $product->name }}
+                            @if ($detailBits !== [])
+                                <div class="item-desc">{{ implode(' · ', $detailBits) }}</div>
+                            @endif
+                            <div class="item-price">{{ Money::format($product->price_paise) }}</div>
                         </div>
-                        @if ($product->description)
-                            <div class="item-desc">{{ $product->description }}</div>
-                        @endif
-                        <div class="item-price">{{ Money::format($product->price_paise) }}</div>
-                    </div>
-                    <div class="item-side">
-                        @if ($imageUrl)
-                            <img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy">
-                        @else
-                            <div class="item-photo placeholder" aria-hidden="true">🍽️</div>
-                        @endif
-                        <button type="button" class="add-btn" data-add="{{ $product->id }}">ADD</button>
-                        <div class="stepper">
-                            <button type="button" data-step="-1" aria-label="Kam karein">−</button>
-                            <input type="number" inputmode="numeric" name="items[{{ $product->id }}][quantity]" value="{{ $quantity }}" min="1" max="{{ ShopOrderSettings::MAX_QUANTITY_PER_ITEM }}" aria-label="Quantity">
-                            <button type="button" data-step="1" aria-label="Badhayein">+</button>
+                        <div class="item-side">
+                            @if ($imageUrl)
+                                <img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy">
+                            @else
+                                <div class="item-photo placeholder" aria-hidden="true">{{ $copy['placeholder'] }}</div>
+                            @endif
+                            <button type="button" class="add-btn" data-add="{{ $product->id }}">ADD</button>
+                            <div class="stepper">
+                                <button type="button" data-step="-1" aria-label="Kam karein">−</button>
+                                <input type="number" inputmode="numeric" name="items[{{ $product->id }}][quantity]" value="{{ $quantity }}" min="1" max="{{ ShopOrderSettings::MAX_QUANTITY_PER_ITEM }}" aria-label="Quantity">
+                                <button type="button" data-step="1" aria-label="Badhayein">+</button>
+                            </div>
                         </div>
                     </div>
-                </div>
+                @else
+                    <div class="item-group">
+                        <div class="item-group-head">
+                            @if ($imageUrl)
+                                <img class="item-photo" src="{{ $imageUrl }}" alt="{{ $product->name }}" width="108" height="96" loading="lazy">
+                            @else
+                                <div class="item-photo placeholder" aria-hidden="true">{{ $copy['placeholder'] }}</div>
+                            @endif
+                            <div class="item-main">
+                                <div class="item-name">{{ $product->name }}</div>
+                                @if ($product->description)
+                                    <div class="item-desc">{{ $product->description }}</div>
+                                @endif
+                                @if ($detailBits !== [])
+                                    <div class="item-desc">{{ implode(' · ', $detailBits) }}</div>
+                                @endif
+                            </div>
+                        </div>
+                        @foreach ($variants as $variant)
+                            @php
+                                $lineKey = 'v'.$variant->id;
+                                $isSelected = (bool) old("items.{$lineKey}.selected");
+                                $quantity = (int) old("items.{$lineKey}.quantity", 1) ?: 1;
+                            @endphp
+                            <div class="item size-item {{ $isSelected ? 'selected' : '' }}" data-price="{{ $variant->price_paise }}">
+                                <input type="hidden" name="items[{{ $lineKey }}][product_id]" value="{{ $product->id }}">
+                                <input type="hidden" name="items[{{ $lineKey }}][variant_id]" value="{{ $variant->id }}">
+                                <input type="checkbox" name="items[{{ $lineKey }}][selected]" value="1" id="item-{{ $lineKey }}" @checked($isSelected) aria-label="Select {{ $product->name }} {{ $variant->name }}">
+                                <div class="item-main">
+                                    <div class="item-name">Size {{ $variant->name }}</div>
+                                    <div class="item-price">{{ Money::format($variant->price_paise) }}</div>
+                                </div>
+                                <div class="item-side compact">
+                                    <button type="button" class="add-btn" data-add="{{ $lineKey }}">ADD</button>
+                                    <div class="stepper">
+                                        <button type="button" data-step="-1" aria-label="Kam karein">−</button>
+                                        <input type="number" inputmode="numeric" name="items[{{ $lineKey }}][quantity]" value="{{ $quantity }}" min="1" max="{{ ShopOrderSettings::MAX_QUANTITY_PER_ITEM }}" aria-label="Quantity">
+                                        <button type="button" data-step="1" aria-label="Badhayein">+</button>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             @endforeach
         </div>
         @endforeach
@@ -134,7 +198,7 @@
             </div>
 
             <label class="field" for="notes">Note (optional)</label>
-            <input type="text" id="notes" name="notes" value="{{ old('notes') }}" maxlength="500" placeholder="Jaise: kam teekha">
+            <input type="text" id="notes" name="notes" value="{{ old('notes') }}" maxlength="500" placeholder="{{ $copy['notes_example'] }}">
 
             <div class="hint">Payment: Cash on Delivery / pickup par</div>
             @if ($minimumOrderPaise > 0)

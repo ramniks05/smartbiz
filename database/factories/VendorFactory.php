@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Modules\BusinessTemplate\Models\BusinessType;
+use App\Modules\BusinessTemplate\Templates\Boutique\BoutiqueTemplate;
 use App\Modules\BusinessTemplate\Templates\CloudKitchen\CloudKitchenTemplate;
 use App\Modules\Vendor\Enums\VendorStatus;
 use App\Modules\Vendor\Models\Vendor;
@@ -34,6 +35,16 @@ class VendorFactory extends Factory
             'settings' => [],
             'activated_at' => now(),
         ];
+    }
+
+    public function boutique(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'business_name' => fake()->company().' Boutique',
+            'business_type_id' => BusinessType::where('code', BoutiqueTemplate::CODE)->value('id')
+                ?? BusinessType::factory()->boutique()->create()->id,
+            'settings' => ['pickup_enabled' => true, 'delivery_enabled' => true, 'delivery_fee_paise' => 5000],
+        ]);
     }
 
     public function suspended(): static

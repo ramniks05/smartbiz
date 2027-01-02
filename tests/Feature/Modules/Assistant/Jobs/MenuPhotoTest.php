@@ -153,7 +153,7 @@ class MenuPhotoTest extends TestCase
 
         $this->sendPhoto();
 
-        Http::assertSent(fn (Request $request): bool => str_contains(($request['message_body'] ?? ''), 'dish aur price nahi mile'));
+        Http::assertSent(fn (Request $request): bool => str_contains(($request['message_body'] ?? ''), 'item aur price nahi mile'));
         $this->assertNull(app(MenuPhotoDraft::class)->get($this->vendor->id, self::OWNER_PHONE));
     }
 

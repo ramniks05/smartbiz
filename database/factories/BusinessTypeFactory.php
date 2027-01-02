@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Modules\BusinessTemplate\Models\BusinessType;
+use App\Modules\BusinessTemplate\Templates\Boutique\BoutiqueTemplate;
 use App\Modules\BusinessTemplate\Templates\CloudKitchen\CloudKitchenTemplate;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -31,6 +32,14 @@ class BusinessTypeFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'code' => CloudKitchenTemplate::CODE,
             'name' => 'Cloud Kitchen',
+        ]);
+    }
+
+    public function boutique(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'code' => BoutiqueTemplate::CODE,
+            'name' => 'Boutique',
         ]);
     }
 }

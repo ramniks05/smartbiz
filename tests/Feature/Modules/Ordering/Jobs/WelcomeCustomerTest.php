@@ -3,6 +3,7 @@
 namespace Tests\Feature\Modules\Ordering\Jobs;
 
 use App\Modules\Audit\Models\AuditLog;
+use App\Modules\BusinessTemplate\Actions\SyncBusinessTemplates;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Ordering\Enums\OrderStatus;
 use App\Modules\Ordering\Jobs\WelcomeCustomer;
@@ -210,5 +211,18 @@ class WelcomeCustomerTest extends TestCase
 
         Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/contact/send-message')
             && str_contains($request['message_body'], 'menu abhi taiyaar ho raha hai'));
+    }
+
+    public function test_sends_a_boutique_customer_the_catalogue_order_button(): void
+    {
+        app(SyncBusinessTemplates::class)->handle();
+        $this->vendor = Vendor::factory()->boutique()->create(['business_name' => 'Meera Boutique']);
+        VendorChannel::factory()->for($this->vendor)->create();
+        $this->addDish();
+
+        WelcomeCustomer::dispatchSync($this->customerMessage($this->vendor->shop_code.' catalogue'));
+
+        Http::assertSent(fn (Request $request): bool => ($request['cta_url']['display_text'] ?? null) === 'Catalogue & Order'
+            && str_contains($request['body_text'], 'Meera Boutique'));
     }
 }

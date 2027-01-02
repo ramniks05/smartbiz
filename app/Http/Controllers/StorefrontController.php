@@ -14,6 +14,7 @@ use App\Modules\Ordering\Models\OrderItem;
 use App\Modules\Ordering\Services\ShopOrderSettings;
 use App\Modules\Ordering\Services\StorefrontLink;
 use App\Modules\Tenancy\TenantContext;
+use App\Modules\Vendor\Services\ShopCopy;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -25,12 +26,13 @@ class StorefrontController extends Controller
 {
     public function __construct(private TenantContext $tenantContext) {}
 
-    public function show(Customer $customer, StorefrontLink $storefrontLink): View
+    public function show(Customer $customer, StorefrontLink $storefrontLink, ShopCopy $shopCopy): View
     {
         $vendor = $customer->vendor;
+        $vendor->loadMissing('businessType');
 
         $products = $this->tenantContext->run($vendor, fn () => Product::query()
-            ->with('category:id,name')
+            ->with(['category:id,name', 'variants' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('id')])
             ->where('status', ProductStatus::Active)
             ->inMenuOrder()
             ->get());
@@ -48,13 +50,14 @@ class StorefrontController extends Controller
             'pickupInstructions' => $settings->pickupInstructions(),
             'placeOrderUrl' => $storefrontLink->placeOrder($customer),
             'askForPhone' => false,
+            'copy' => $shopCopy->forVendor($vendor),
         ]);
     }
 
     public function store(PlaceOrderRequest $request, Customer $customer, PlaceOrder $placeOrder, StorefrontLink $storefrontLink): RedirectResponse
     {
         $order = $placeOrder->handle($customer, [
-            'quantities' => $request->selectedQuantities(),
+            'lines' => $request->selectedLines(),
             'fulfilment' => Fulfilment::from($request->validated('fulfilment')),
             'customer_name' => $request->validated('customer_name'),
             'delivery_address' => $request->validated('delivery_address'),

@@ -15,6 +15,7 @@ use App\Modules\Shared\Support\Money;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
+use App\Modules\Vendor\Services\ShopCopy;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Services\VendorMessenger;
@@ -52,7 +53,7 @@ class HandleOwnerOption implements ShouldQueue
 
     public function __construct(public InboundEvent $event, public string $option) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, AuditLogger $auditLogger, OrderButtons $orderButtons, OrderMessages $orderMessages, StorefrontLink $storefrontLink): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, AuditLogger $auditLogger, OrderButtons $orderButtons, OrderMessages $orderMessages, StorefrontLink $storefrontLink, ShopCopy $shopCopy): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -61,7 +62,7 @@ class HandleOwnerOption implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $auditLogger, $orderButtons, $orderMessages, $storefrontLink): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $auditLogger, $orderButtons, $orderMessages, $storefrontLink, $shopCopy): void {
             $member = VendorMember::query()->handlesOrders()->where('phone_number', $event->sender_phone_number)->first();
 
             if ($member === null) {
@@ -69,7 +70,7 @@ class HandleOwnerOption implements ShouldQueue
             }
 
             if ($this->option === OwnerMenu::SHARE) {
-                $this->sendShopLink($vendor, $messenger, $storefrontLink);
+                $this->sendShopLink($vendor, $messenger, $storefrontLink, $shopCopy);
 
                 return;
             }
@@ -82,12 +83,12 @@ class HandleOwnerOption implements ShouldQueue
 
             if (str_starts_with($this->option, self::TOGGLE_PREFIX)) {
                 [$notice, $product] = $this->toggleProduct((int) Str::after($this->option, self::TOGGLE_PREFIX), $member, $auditLogger);
-                $this->sendStockItems($vendor, $messenger, $product === null ? self::ALL_ITEMS : $this->sectionKeyFor($product), 1, $notice);
+                $this->sendStockItems($vendor, $messenger, $shopCopy, $product === null ? self::ALL_ITEMS : $this->sectionKeyFor($product), 1, $notice);
             } elseif (str_starts_with($this->option, self::SECTION_PREFIX)) {
                 [$sectionKey, $page] = array_pad(explode(':', Str::after($this->option, self::SECTION_PREFIX)), 2, '1');
-                $this->sendStockItems($vendor, $messenger, $sectionKey, max(1, (int) $page));
+                $this->sendStockItems($vendor, $messenger, $shopCopy, $sectionKey, max(1, (int) $page));
             } else {
-                $this->sendStockOverview($vendor, $messenger);
+                $this->sendStockOverview($vendor, $messenger, $shopCopy);
             }
         });
     }
@@ -112,9 +113,11 @@ class HandleOwnerOption implements ShouldQueue
             'via' => 'whatsapp_options',
         ], $member, $product->vendor_id);
 
+        $catalog = app(ShopCopy::class)->forVendor($product->vendor)['catalog_lower'];
+
         return [
             $product->status === ProductStatus::Active
-                ? "🟢 *{$product->name}* wapas menu par aa gaya."
+                ? "🟢 *{$product->name}* wapas {$catalog} par aa gaya."
                 : "🔴 *{$product->name}* khatam mark ho gaya, customers ko nahi dikhega.",
             $product,
         ];
@@ -124,18 +127,19 @@ class HandleOwnerOption implements ShouldQueue
      * A small menu is listed dish by dish; a bigger one section by section,
      * since a WhatsApp list holds at most ten rows.
      */
-    private function sendStockOverview(Vendor $vendor, VendorMessenger $messenger): void
+    private function sendStockOverview(Vendor $vendor, VendorMessenger $messenger, ShopCopy $shopCopy): void
     {
+        $copy = $shopCopy->forVendor($vendor);
         $products = $this->stockQuery()->with('category:id,name')->inMenuOrder()->get(['id', 'catalog_category_id', 'status']);
 
         if ($products->isEmpty()) {
-            $messenger->sendText($vendor, $this->event->sender_phone_number, "Menu mein abhi koi item nahi hai.\nAdd karne ke liye likhiye, jaise: *Paneer Tikka 180 rupaye veg add karo*", $this->event);
+            $messenger->sendText($vendor, $this->event->sender_phone_number, "{$copy['catalog']} mein abhi koi item nahi hai.\nAdd karne ke liye likhiye, jaise: *{$copy['add_example']}*", $this->event);
 
             return;
         }
 
         if ($products->count() <= self::MAX_LIST_ROWS) {
-            $this->sendStockItems($vendor, $messenger, self::ALL_ITEMS, 1);
+            $this->sendStockItems($vendor, $messenger, $shopCopy, self::ALL_ITEMS, 1);
 
             return;
         }
@@ -151,14 +155,15 @@ class HandleOwnerOption implements ShouldQueue
             ->all();
 
         $messenger->sendInteractive($vendor, $this->event->sender_phone_number, InteractiveMessage::list(
-            body: "🍽️ *Aapka menu* ({$products->count()} items, {$this->soldOutCount($products)} khatam)\nSection chuniye, phir item par tap karke use khatam ya wapas kijiye.",
+            body: "{$copy['emoji']} *Aapka {$copy['catalog_lower']}* ({$products->count()} items, {$this->soldOutCount($products)} khatam)\nSection chuniye, phir item par tap karke use khatam ya wapas kijiye.",
             buttonText: '📂 Sections',
-            sections: ['Menu sections' => $rows],
+            sections: [$copy['catalog'].' sections' => $rows],
         ), $this->event);
     }
 
-    private function sendStockItems(Vendor $vendor, VendorMessenger $messenger, string $sectionKey, int $page, ?string $notice = null): void
+    private function sendStockItems(Vendor $vendor, VendorMessenger $messenger, ShopCopy $shopCopy, string $sectionKey, int $page, ?string $notice = null): void
     {
+        $copy = $shopCopy->forVendor($vendor);
         $products = $this->stockQuery()
             ->with('category:id,name')
             ->when($sectionKey === '0', fn ($query) => $query->whereNull('catalog_category_id'))
@@ -167,7 +172,7 @@ class HandleOwnerOption implements ShouldQueue
             ->get();
 
         if ($products->isEmpty()) {
-            $this->sendStockOverview($vendor, $messenger);
+            $this->sendStockOverview($vendor, $messenger, $shopCopy);
 
             return;
         }
@@ -178,19 +183,19 @@ class HandleOwnerOption implements ShouldQueue
         $rows = $products->forPage($page, self::ITEMS_PER_PAGE)->map(fn (Product $product): array => [
             'id' => self::TOGGLE_PREFIX.$product->id,
             'title' => Str::limit($product->name, 21),
-            'description' => ($product->status === ProductStatus::Active ? '🟢 Menu par' : '🔴 Khatam').' · '.Money::format($product->price_paise).' · tap karke '.($product->status === ProductStatus::Active ? 'khatam karein' : 'wapas laayein'),
+            'description' => ($product->status === ProductStatus::Active ? '🟢 '.$copy['catalog'].' par' : '🔴 Khatam').' · '.Money::format($product->price_paise).' · tap karke '.($product->status === ProductStatus::Active ? 'khatam karein' : 'wapas laayein'),
         ])->values()->all();
 
         if ($page < $pageCount) {
             $rows[] = ['id' => self::SECTION_PREFIX.$sectionKey.':'.($page + 1), 'title' => '➡️ Aur items', 'description' => 'Page '.($page + 1).' / '.$pageCount];
         }
 
-        $title = $sectionKey === self::ALL_ITEMS ? 'Aapka menu' : ($products->first()->category?->name ?? 'Aur items');
+        $title = $sectionKey === self::ALL_ITEMS ? 'Aapka '.$copy['catalog_lower'] : ($products->first()->category?->name ?? 'Aur items');
         $pageLabel = $pageCount > 1 ? " · page {$page}/{$pageCount}" : '';
 
         $messenger->sendInteractive($vendor, $this->event->sender_phone_number, InteractiveMessage::list(
-            body: trim(($notice ?? '')."\n\n🍽️ *{$title}* ({$products->count()} items, {$this->soldOutCount($products)} khatam{$pageLabel})\nItem chuniye: 🟢 wala khatam hoga, 🔴 wala wapas aayega."),
-            buttonText: '🍽️ Items',
+            body: trim(($notice ?? '')."\n\n{$copy['emoji']} *{$title}* ({$products->count()} items, {$this->soldOutCount($products)} khatam{$pageLabel})\nItem chuniye: 🟢 wala khatam hoga, 🔴 wala wapas aayega."),
+            buttonText: $copy['emoji'].' Items',
             sections: [Str::limit($title, 20) => $rows],
         ), $this->event);
     }
@@ -246,17 +251,18 @@ class HandleOwnerOption implements ShouldQueue
         }
     }
 
-    private function sendShopLink(Vendor $vendor, VendorMessenger $messenger, StorefrontLink $storefrontLink): void
+    private function sendShopLink(Vendor $vendor, VendorMessenger $messenger, StorefrontLink $storefrontLink, ShopCopy $shopCopy): void
     {
+        $copy = $shopCopy->forVendor($vendor);
         $centralNumber = preg_replace('/\D/', '', (string) config('smartbiz.whatsapp.central_display_number'));
-        $orderText = "{$vendor->shop_code} menu";
+        $orderText = "{$vendor->shop_code} {$copy['catalog_lower']}";
 
-        $messenger->sendText($vendor, $this->event->sender_phone_number, '🔗 Neeche wala message customers ko forward kijiye, ya WhatsApp status aur groups mein daaliye. Customer tap karke seedha aapka menu khol payenge.', $this->event);
+        $messenger->sendText($vendor, $this->event->sender_phone_number, "🔗 Neeche wala message customers ko forward kijiye, ya WhatsApp status aur groups mein daaliye. Customer tap karke seedha aapka {$copy['catalog_lower']} khol payenge.", $this->event);
 
         $messenger->sendText($vendor, $this->event->sender_phone_number, implode("\n", array_filter([
-            "🍽️ *{$vendor->business_name}* se ab WhatsApp par order kijiye!",
+            "{$copy['emoji']} *{$vendor->business_name}* se ab WhatsApp par order kijiye!",
             '',
-            '👉 Menu dekhne aur order karne ke liye tap kijiye: '.$storefrontLink->publicMenu($vendor),
+            "👉 {$copy['catalog']} dekhne aur order karne ke liye tap kijiye: ".$storefrontLink->publicMenu($vendor),
             $centralNumber !== '' ? 'WhatsApp se order karna ho to: https://wa.me/'.$centralNumber.'?text='.rawurlencode($orderText) : null,
             $centralNumber !== '' ? "Ya +{$centralNumber} par *{$orderText}* likhkar bhejiye." : "Hamare WhatsApp number par *{$orderText}* likhkar bhejiye.",
             '💵 Cash on Delivery',

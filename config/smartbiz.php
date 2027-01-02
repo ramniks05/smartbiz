@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\BusinessTemplate\Templates\Boutique\BoutiqueTemplate;
 use App\Modules\BusinessTemplate\Templates\CloudKitchen\CloudKitchenTemplate;
 
 return [
@@ -50,6 +51,7 @@ return [
 
     'business_templates' => [
         CloudKitchenTemplate::class,
+        BoutiqueTemplate::class,
     ],
 
     /*

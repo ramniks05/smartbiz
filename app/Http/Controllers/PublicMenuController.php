@@ -12,6 +12,7 @@ use App\Modules\Ordering\Services\ShopOrderSettings;
 use App\Modules\Ordering\Services\StorefrontLink;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
+use App\Modules\Vendor\Services\ShopCopy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -23,13 +24,13 @@ class PublicMenuController extends Controller
 {
     public function __construct(private TenantContext $tenantContext) {}
 
-    public function show(string $shopCode): View
+    public function show(string $shopCode, ShopCopy $shopCopy): View
     {
         $vendor = $this->shop($shopCode);
         $settings = new ShopOrderSettings($vendor);
 
         $products = $this->tenantContext->run($vendor, fn () => Product::query()
-            ->with('category:id,name')
+            ->with(['category:id,name', 'variants' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('id')])
             ->where('status', ProductStatus::Active)
             ->inMenuOrder()
             ->get());
@@ -45,6 +46,7 @@ class PublicMenuController extends Controller
             'pickupInstructions' => $settings->pickupInstructions(),
             'placeOrderUrl' => route('menu.store', $vendor->shop_code),
             'askForPhone' => true,
+            'copy' => $shopCopy->forVendor($vendor),
         ]);
     }
 
@@ -58,7 +60,7 @@ class PublicMenuController extends Controller
         ));
 
         $order = $placeOrder->handle($customer, [
-            'quantities' => $request->selectedQuantities(),
+            'lines' => $request->selectedLines(),
             'fulfilment' => Fulfilment::from($request->validated('fulfilment')),
             'customer_name' => $request->validated('customer_name'),
             'delivery_address' => $request->validated('delivery_address'),
@@ -71,6 +73,7 @@ class PublicMenuController extends Controller
     private function shop(string $shopCode): Vendor
     {
         return Vendor::query()
+            ->with('businessType')
             ->active()
             ->where('shop_code', mb_strtoupper($shopCode))
             ->firstOrFail();

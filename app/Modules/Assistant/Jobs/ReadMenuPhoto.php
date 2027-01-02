@@ -8,6 +8,7 @@ use App\Modules\BusinessTemplate\Data\TemplateField;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\Vendor;
 use App\Modules\Vendor\Models\VendorMember;
+use App\Modules\Vendor\Services\ShopCopy;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Services\VendorMessenger;
@@ -61,7 +62,8 @@ class ReadMenuPhoto implements ShouldQueue
                 return;
             }
 
-            $messenger->sendText($vendor, $event->sender_phone_number, '⏳ Menu padh raha hoon, ek minute dijiye…', $event);
+            $copy = app(ShopCopy::class)->forVendor($vendor);
+            $messenger->sendText($vendor, $event->sender_phone_number, "⏳ {$copy['catalog']} padh raha hoon, ek minute dijiye…", $event);
 
             $reader = MenuReader::make(vendor: $vendor);
             $menu = $this->readMenu($reader);
@@ -75,7 +77,7 @@ class ReadMenuPhoto implements ShouldQueue
             $sections = $drafts->sectionsFrom($menu, array_map(fn (TemplateField $field): string => $field->key, $reader->requiredFields()));
 
             if (($menu['is_menu'] ?? false) !== true || $sections === []) {
-                $messenger->sendText($vendor, $event->sender_phone_number, "Is photo mein dish aur price nahi mile. 🙏\nMenu ki saaf, seedhi aur poori photo bhejiye jisme naam aur price dono padhe ja sakein.", $event);
+                $messenger->sendText($vendor, $event->sender_phone_number, "Is photo mein item aur price nahi mile. 🙏\n{$copy['catalog']} ki saaf, seedhi aur poori photo bhejiye jisme naam aur price dono padhe ja sakein.", $event);
 
                 return;
             }
@@ -107,7 +109,10 @@ class ReadMenuPhoto implements ShouldQueue
             : new Base64Image(base64_encode($response->body()), $mimeType);
 
         try {
-            return $reader->prompt('Read every dish on this menu.', attachments: [$file])->toArray();
+            $copy = app(ShopCopy::class)->forVendor($this->event->vendor);
+            $prompt = $copy['is_kitchen'] ? 'Read every dish on this menu.' : 'Read every item on this catalogue.';
+
+            return $reader->prompt($prompt, attachments: [$file])->toArray();
         } catch (Throwable $exception) {
             report($exception);
 

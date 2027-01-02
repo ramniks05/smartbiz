@@ -14,6 +14,7 @@ use App\Modules\Ordering\Services\OrderMessages;
 use App\Modules\Ordering\Services\StorefrontLink;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\VendorMember;
+use App\Modules\Vendor\Services\ShopCopy;
 use App\Modules\WhatsApp\Data\InteractiveMessage;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Models\OutboundMessage;
@@ -41,7 +42,7 @@ class WelcomeCustomer implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, StorefrontLink $storefrontLink, OrderButtons $buttons, OrderMessages $messages, ChangeOrderStatus $changeOrderStatus, OrderConversation $conversation): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, StorefrontLink $storefrontLink, OrderButtons $buttons, OrderMessages $messages, ChangeOrderStatus $changeOrderStatus, OrderConversation $conversation, ShopCopy $shopCopy): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -50,7 +51,7 @@ class WelcomeCustomer implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $storefrontLink, $buttons, $messages, $changeOrderStatus, $conversation): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $messenger, $storefrontLink, $buttons, $messages, $changeOrderStatus, $conversation, $shopCopy): void {
             $customer = Customer::query()->firstOrNew(['phone_number' => $event->sender_phone_number]);
             $customer->name ??= $event->sender_name;
             $customer->last_message_at = now();
@@ -107,17 +108,19 @@ class WelcomeCustomer implements ShouldQueue
                 return;
             }
 
+            $copy = $shopCopy->forVendor($vendor);
+
             if (! Product::query()->where('status', ProductStatus::Active)->exists()) {
-                $messenger->sendText($vendor, $customer->phone_number, "{$greeting}\n*{$vendor->business_name}* ka menu abhi taiyaar ho raha hai. Jaldi hi order kar payenge!", $event);
+                $messenger->sendText($vendor, $customer->phone_number, "{$greeting}\n*{$vendor->business_name}* ka {$copy['catalog_lower']} abhi taiyaar ho raha hai. Jaldi hi order kar payenge!", $event);
 
                 return;
             }
 
             $messenger->sendInteractive($vendor, $customer->phone_number, InteractiveMessage::link(
-                body: "{$greeting}\n*{$vendor->business_name}* mein aapka swagat hai!\n\n🛒 Neeche *Menu & Order* dabaiye\n✓ Items chuniye, quantity set kijiye\n📦 Order kijiye — status yahin WhatsApp par milega\n\n💵 Payment: Cash on Delivery",
-                displayText: 'Menu & Order',
+                body: "{$greeting}\n*{$vendor->business_name}* mein aapka swagat hai!\n\n🛒 Neeche *{$copy['order_button']}* dabaiye\n✓ Items chuniye, quantity set kijiye\n📦 Order kijiye — status yahin WhatsApp par milega\n\n💵 Payment: Cash on Delivery",
+                displayText: $copy['order_button'],
                 url: $storefrontLink->menu($customer),
-                headerText: '🍽️ '.mb_substr($vendor->business_name, 0, 55),
+                headerText: $copy['emoji'].' '.mb_substr($vendor->business_name, 0, 55),
                 footer: "Shop code {$vendor->shop_code}",
             ), $event);
         });
