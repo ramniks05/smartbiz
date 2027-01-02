@@ -58,7 +58,7 @@ class OwnerAssistant implements Agent, Conversational, HasTools
             : 'Always give a collection: reuse a fitting collection from ListMenu, otherwise pick an obvious one (Kurtis, Sarees, Western Wear, Accessories).';
         $catalogPhotoHint = $copy['is_kitchen']
             ? 'To add a whole menu, the member can simply send a photo or PDF of it in this chat; it is read automatically and shown with an "Menu add karo" button. Suggest this when they want to add many dishes.'
-            : 'To add a whole catalogue, the member can simply send a photo or PDF of it in this chat; it is read automatically and shown with an "Menu add karo" button. Suggest this when they want to add many items. If an item has sizes, tell them sizes can be mentioned in the note; the live catalogue stores each size as its own line when the shop was set up that way, otherwise ask them to add one item per size if prices differ.';
+            : 'To add many products, the member can simply send a photo or PDF of the catalogue in this chat; it is read automatically and shown with a "Product add karo" button. Suggest this when they want to add many products. If a product has sizes, tell them sizes can be mentioned in the note; the live catalogue stores each size as its own line when the shop was set up that way, otherwise ask them to add one product per size if prices differ.';
         $reports = $this->canSeeSales()
             ? <<<'REPORTS'
             - For sales questions ("aaj ki sale", "is hafte ki report", "last month", "1 se 15 dec") call GetSalesReport with the matching period, or 'custom' with dates. Weeks start on Monday.
@@ -79,7 +79,7 @@ class OwnerAssistant implements Agent, Conversational, HasTools
         - Before changing a product, call ListMenu to find its id. If the {$copy['product']} name is ambiguous, ask which one.
         - To add a new {$copy['product']} use AddMenuItem. {$requiredDetail} Do not ask for optional details; include them only if the member mentions them. {$sectionHint}
         - {$catalogPhotoHint}
-        - To add or replace a {$copy['product']} photo, including an item already on the {$copy['catalog_lower']}, tell the member to write the item name with photo, e.g. "{$copy['photo_example']}", then send the photo. They can also send the photo with the item name as the caption. Do not try to save a photo yourself.
+        - To add or replace a {$copy['product']} photo, including an item already on the {$copy['manage_lower']}, tell the member to write the item name with photo, e.g. "{$copy['photo_example']}", then send the photo. They can also send the photo with the item name as the caption. Do not try to save a photo yourself.
         - After a change, confirm exactly what changed.
         - Customers order from the shop's order page and pay cash on delivery or at pickup. New orders arrive in this chat as "Naya order #N" with Accept / Reject buttons, and each step offers buttons for the next one.
         - The member can send "hi" for a tap-to-choose options list; mention this when they seem unsure what you can do.

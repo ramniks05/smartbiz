@@ -168,6 +168,28 @@ class MenuPhotoTest extends TestCase
         Http::assertSent(fn (Request $request): bool => ($request['message_body'] ?? null) === ReadMenuPhoto::FAILED_REPLY);
     }
 
+    public function test_a_boutique_photo_asks_to_add_products(): void
+    {
+        $this->vendor = Vendor::factory()->boutique()->create();
+        VendorChannel::factory()->for($this->vendor)->create();
+        VendorMember::factory()->for($this->vendor)->owner()->create(['phone_number' => self::OWNER_PHONE]);
+        MenuReader::fake([['is_menu' => true, 'sections' => [
+            ['section' => 'Kurtis', 'items' => [
+                ['name' => 'Cotton Kurti', 'price_rupees' => 1299, 'description' => '', 'fabric' => 'Cotton', 'color' => 'Maroon', 'occasion' => 'casual'],
+            ]],
+        ]]]);
+
+        $this->sendPhoto();
+        $this->tap(MenuPhotoDraft::CONFIRM_PRODUCT);
+
+        Http::assertSent(fn (Request $request): bool => ($request['buttons'] ?? null) === ['1' => MenuPhotoDraft::CONFIRM_PRODUCT, '2' => MenuPhotoDraft::DISCARD]
+            && str_contains($request['body_text'], 'Photo se mila product')
+            && str_contains($request['body_text'], 'Product add karo'));
+        Http::assertSent(fn (Request $request): bool => str_contains(($request['message_body'] ?? ''), 'Product add ho gaya')
+            && str_contains(($request['message_body'] ?? ''), '👗 Product chuniye'));
+        $this->assertSame(['Cotton Kurti'], app(TenantContext::class)->run($this->vendor, fn () => Product::query()->pluck('name')->all()));
+    }
+
     public function test_ignores_photos_from_people_who_are_not_shop_staff(): void
     {
         MenuReader::fake();

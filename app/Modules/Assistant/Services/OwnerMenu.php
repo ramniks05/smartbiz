@@ -59,11 +59,11 @@ class OwnerMenu
 
         foreach ($this->rowsFor($vendor, $member) as $id => $row) {
             if ($id === self::STOCK) {
-                $row['title'] = $copy['emoji'].' '.$copy['catalog'].' / Item khatam';
+                $row['title'] = $copy['emoji'].' '.$copy['manage'].' / Item khatam';
             }
 
             if ($id === 'owner:add_item') {
-                $row['description'] = $copy['catalog'].' mein naya item jodiye';
+                $row['description'] = $copy['manage'].' mein naya item jodiye';
             }
 
             $sections[$row['section']][] = ['id' => $id, 'title' => $row['title'], 'description' => $row['description']];
@@ -110,11 +110,21 @@ class OwnerMenu
     /**
      * The request behind a tapped row the assistant answers.
      */
-    public function promptFor(?string $replyId, ?string $text): ?string
+    public function promptFor(?string $replyId, ?string $text, ?Vendor $vendor = null): ?string
     {
         $row = $this->rowFor($replyId, $text);
 
-        return $row === null ? null : (self::ROWS[$row]['prompt'] ?? null);
+        if ($row === null) {
+            return null;
+        }
+
+        if ($row === 'owner:add_item' && $vendor !== null) {
+            $manage = app(ShopCopy::class)->forVendor($vendor)['manage_lower'];
+
+            return "Main {$manage} mein naya item add karna chahta hoon. Mujhse zaroori details poochho.";
+        }
+
+        return self::ROWS[$row]['prompt'] ?? null;
     }
 
     /**

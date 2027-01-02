@@ -6,6 +6,7 @@ use App\Modules\Assistant\Services\DishPhotoLookup;
 use App\Modules\Catalog\Services\DishPhotoRequest;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vendor\Models\VendorMember;
+use App\Modules\Vendor\Services\ShopCopy;
 use App\Modules\WhatsApp\Models\InboundEvent;
 use App\Modules\WhatsApp\Services\VendorMessenger;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,7 +23,7 @@ class AskForDishPhoto implements ShouldQueue
 
     public function __construct(public InboundEvent $event) {}
 
-    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, DishPhotoRequest $requests, DishPhotoLookup $lookup): void
+    public function handle(TenantContext $tenantContext, VendorMessenger $messenger, DishPhotoRequest $requests, DishPhotoLookup $lookup, ShopCopy $shopCopy): void
     {
         $event = $this->event;
         $vendor = $event->vendor;
@@ -32,13 +33,16 @@ class AskForDishPhoto implements ShouldQueue
             return;
         }
 
-        $tenantContext->run($vendor, function () use ($event, $vendor, $phoneNumber, $messenger, $requests, $lookup): void {
+        $tenantContext->run($vendor, function () use ($event, $vendor, $phoneNumber, $messenger, $requests, $lookup, $shopCopy): void {
             if (! VendorMember::query()->handlesOrders()->where('phone_number', $phoneNumber)->exists()) {
                 return;
             }
 
+            $copy = $shopCopy->forVendor($vendor);
+            $unit = $copy['is_kitchen'] ? 'dish' : 'product';
+
             if ($requests->asksForAnyPhoto($event->body)) {
-                $messenger->sendText($vendor, $phoneNumber, "Kis dish ki photo lagani hai?\nNaam likhiye, jaise *Paneer Tikka ki photo*, phir us dish ki photo bhejiye.", $event);
+                $messenger->sendText($vendor, $phoneNumber, "Kis {$unit} ki photo lagani hai?\nNaam likhiye, jaise *{$copy['photo_example']}*, phir us {$unit} ki photo bhejiye.", $event);
 
                 return;
             }
@@ -52,14 +56,14 @@ class AskForDishPhoto implements ShouldQueue
             $matches = $lookup->matches($vendor, $dishName);
 
             if ($matches->isEmpty()) {
-                $messenger->sendText($vendor, $phoneNumber, "Menu mein *{$dishName}* nahi mila. Dish ka sahi naam likhiye, jaise *Paneer Tikka ki photo*.", $event);
+                $messenger->sendText($vendor, $phoneNumber, "{$copy['manage']} mein *{$dishName}* nahi mila. ".ucfirst($unit)." ka sahi naam likhiye, jaise *{$copy['photo_example']}*.", $event);
 
                 return;
             }
 
             if ($matches->count() > 1) {
                 $names = $matches->pluck('name')->implode(', ');
-                $messenger->sendText($vendor, $phoneNumber, "Kaunsi dish? {$names}\nPoora naam likhiye, phir photo bhejiye.", $event);
+                $messenger->sendText($vendor, $phoneNumber, 'Kaunsi '.($copy['is_kitchen'] ? 'dish' : 'product')."? {$names}\nPoora naam likhiye, phir photo bhejiye.", $event);
 
                 return;
             }

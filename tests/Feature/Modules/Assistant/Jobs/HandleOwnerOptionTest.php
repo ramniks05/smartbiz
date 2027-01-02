@@ -191,6 +191,38 @@ class HandleOwnerOptionTest extends TestCase
         Http::assertSent(fn (Request $request): bool => str_contains($request['message_body'], 'Koi naya order pending nahi hai'));
     }
 
+    public function test_a_boutique_stock_list_uses_product_wording(): void
+    {
+        $boutique = Vendor::factory()->boutique()->create(['business_name' => 'Meera Boutique']);
+        VendorChannel::factory()->for($boutique)->create();
+        VendorMember::factory()->for($boutique)->owner()->create(['phone_number' => '917903152429']);
+        app(TenantContext::class)->run($boutique, fn (): Product => Product::factory()->for($boutique)->create([
+            'name' => 'Cotton Kurti',
+            'price_paise' => 129900,
+        ]));
+
+        HandleOwnerOption::dispatchSync(InboundEvent::create([
+            'event_type' => InboundEventType::Message,
+            'whatsapp_message_id' => 'wamid.'.fake()->uuid(),
+            'sender_phone_number' => '917903152429',
+            'body' => 'option',
+            'payload' => [],
+            'vendor_id' => $boutique->id,
+            'channel_type' => ChannelType::Central,
+            'sender_role' => SenderRole::Member,
+            'routing_outcome' => RoutingOutcome::Routed,
+            'processed_at' => now(),
+        ]), OwnerMenu::STOCK);
+
+        Http::assertSent(function (Request $request): bool {
+            $rows = array_values($request['list_data']['sections']['section_1']['rows'] ?? []);
+
+            return $request['interactive_type'] === 'list'
+                && str_contains($request['body_text'], 'Aapka product')
+                && str_contains($rows[0]['description'] ?? '', '🟢 Product par · ₹1,299');
+        });
+    }
+
     public function test_delivery_staff_get_nothing(): void
     {
         VendorMember::factory()->for($this->vendor)->create(['phone_number' => '919000000002', 'role' => VendorMemberRole::Delivery, 'verified_at' => now()]);

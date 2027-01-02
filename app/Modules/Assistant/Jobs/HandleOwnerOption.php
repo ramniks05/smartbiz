@@ -82,7 +82,7 @@ class HandleOwnerOption implements ShouldQueue
             }
 
             if (str_starts_with($this->option, self::TOGGLE_PREFIX)) {
-                [$notice, $product] = $this->toggleProduct((int) Str::after($this->option, self::TOGGLE_PREFIX), $member, $auditLogger);
+                [$notice, $product] = $this->toggleProduct((int) Str::after($this->option, self::TOGGLE_PREFIX), $vendor, $member, $auditLogger);
                 $this->sendStockItems($vendor, $messenger, $shopCopy, $product === null ? self::ALL_ITEMS : $this->sectionKeyFor($product), 1, $notice);
             } elseif (str_starts_with($this->option, self::SECTION_PREFIX)) {
                 [$sectionKey, $page] = array_pad(explode(':', Str::after($this->option, self::SECTION_PREFIX)), 2, '1');
@@ -96,12 +96,14 @@ class HandleOwnerOption implements ShouldQueue
     /**
      * @return array{0: string, 1: Product|null}
      */
-    private function toggleProduct(int $productId, VendorMember $member, AuditLogger $auditLogger): array
+    private function toggleProduct(int $productId, Vendor $vendor, VendorMember $member, AuditLogger $auditLogger): array
     {
         $product = Product::query()->whereIn('status', [ProductStatus::Active, ProductStatus::Draft])->find($productId);
 
+        $manage = app(ShopCopy::class)->forVendor($vendor)['manage_lower'];
+
         if ($product === null) {
-            return ['⚠️ Yeh item ab menu mein nahi hai.', null];
+            return ["⚠️ Yeh item ab {$manage} mein nahi hai.", null];
         }
 
         $previousStatus = $product->status;
@@ -113,11 +115,9 @@ class HandleOwnerOption implements ShouldQueue
             'via' => 'whatsapp_options',
         ], $member, $product->vendor_id);
 
-        $catalog = app(ShopCopy::class)->forVendor($product->vendor)['catalog_lower'];
-
         return [
             $product->status === ProductStatus::Active
-                ? "🟢 *{$product->name}* wapas {$catalog} par aa gaya."
+                ? "🟢 *{$product->name}* wapas {$manage} par aa gaya."
                 : "🔴 *{$product->name}* khatam mark ho gaya, customers ko nahi dikhega.",
             $product,
         ];
@@ -133,7 +133,7 @@ class HandleOwnerOption implements ShouldQueue
         $products = $this->stockQuery()->with('category:id,name')->inMenuOrder()->get(['id', 'catalog_category_id', 'status']);
 
         if ($products->isEmpty()) {
-            $messenger->sendText($vendor, $this->event->sender_phone_number, "{$copy['catalog']} mein abhi koi item nahi hai.\nAdd karne ke liye likhiye, jaise: *{$copy['add_example']}*", $this->event);
+            $messenger->sendText($vendor, $this->event->sender_phone_number, "{$copy['manage']} mein abhi koi item nahi hai.\nAdd karne ke liye likhiye, jaise: *{$copy['add_example']}*", $this->event);
 
             return;
         }
@@ -155,9 +155,9 @@ class HandleOwnerOption implements ShouldQueue
             ->all();
 
         $messenger->sendInteractive($vendor, $this->event->sender_phone_number, InteractiveMessage::list(
-            body: "{$copy['emoji']} *Aapka {$copy['catalog_lower']}* ({$products->count()} items, {$this->soldOutCount($products)} khatam)\nSection chuniye, phir item par tap karke use khatam ya wapas kijiye.",
+            body: "{$copy['emoji']} *Aapka {$copy['manage_lower']}* ({$products->count()} items, {$this->soldOutCount($products)} khatam)\nSection chuniye, phir item par tap karke use khatam ya wapas kijiye.",
             buttonText: '📂 Sections',
-            sections: [$copy['catalog'].' sections' => $rows],
+            sections: [$copy['manage'].' sections' => $rows],
         ), $this->event);
     }
 
@@ -183,14 +183,14 @@ class HandleOwnerOption implements ShouldQueue
         $rows = $products->forPage($page, self::ITEMS_PER_PAGE)->map(fn (Product $product): array => [
             'id' => self::TOGGLE_PREFIX.$product->id,
             'title' => Str::limit($product->name, 21),
-            'description' => ($product->status === ProductStatus::Active ? '🟢 '.$copy['catalog'].' par' : '🔴 Khatam').' · '.Money::format($product->price_paise).' · tap karke '.($product->status === ProductStatus::Active ? 'khatam karein' : 'wapas laayein'),
+            'description' => ($product->status === ProductStatus::Active ? '🟢 '.$copy['manage'].' par' : '🔴 Khatam').' · '.Money::format($product->price_paise).' · tap karke '.($product->status === ProductStatus::Active ? 'khatam karein' : 'wapas laayein'),
         ])->values()->all();
 
         if ($page < $pageCount) {
             $rows[] = ['id' => self::SECTION_PREFIX.$sectionKey.':'.($page + 1), 'title' => '➡️ Aur items', 'description' => 'Page '.($page + 1).' / '.$pageCount];
         }
 
-        $title = $sectionKey === self::ALL_ITEMS ? 'Aapka '.$copy['catalog_lower'] : ($products->first()->category?->name ?? 'Aur items');
+        $title = $sectionKey === self::ALL_ITEMS ? 'Aapka '.$copy['manage_lower'] : ($products->first()->category?->name ?? 'Aur items');
         $pageLabel = $pageCount > 1 ? " · page {$page}/{$pageCount}" : '';
 
         $messenger->sendInteractive($vendor, $this->event->sender_phone_number, InteractiveMessage::list(

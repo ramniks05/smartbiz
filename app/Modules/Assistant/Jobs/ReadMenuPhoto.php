@@ -63,7 +63,7 @@ class ReadMenuPhoto implements ShouldQueue
             }
 
             $copy = app(ShopCopy::class)->forVendor($vendor);
-            $messenger->sendText($vendor, $event->sender_phone_number, "⏳ {$copy['catalog']} padh raha hoon, ek minute dijiye…", $event);
+            $messenger->sendText($vendor, $event->sender_phone_number, "⏳ {$copy['manage']} padh raha hoon, ek minute dijiye…", $event);
 
             $reader = MenuReader::make(vendor: $vendor);
             $menu = $this->readMenu($reader);
@@ -74,15 +74,15 @@ class ReadMenuPhoto implements ShouldQueue
                 return;
             }
 
-            $sections = $drafts->sectionsFrom($menu, array_map(fn (TemplateField $field): string => $field->key, $reader->requiredFields()));
+            $sections = $drafts->sectionsFrom($menu, array_map(fn (TemplateField $field): string => $field->key, $reader->requiredFields()), $copy['manage']);
 
             if (($menu['is_menu'] ?? false) !== true || $sections === []) {
-                $messenger->sendText($vendor, $event->sender_phone_number, "Is photo mein item aur price nahi mile. 🙏\n{$copy['catalog']} ki saaf, seedhi aur poori photo bhejiye jisme naam aur price dono padhe ja sakein.", $event);
+                $messenger->sendText($vendor, $event->sender_phone_number, "Is photo mein item aur price nahi mile. 🙏\n{$copy['manage']} ki saaf, seedhi aur poori photo bhejiye jisme naam aur price dono padhe ja sakein.", $event);
 
                 return;
             }
 
-            $this->sendDraft($vendor, $messenger, $drafts->messages($drafts->add($vendor->id, $event->sender_phone_number, $sections)));
+            $this->sendDraft($vendor, $messenger, $drafts->messages($drafts->add($vendor->id, $event->sender_phone_number, $sections), $copy));
         });
     }
 

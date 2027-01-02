@@ -121,7 +121,7 @@ class ProcessInboundEvent implements ShouldQueue
             $orderConversation->isCustomerNote($repliedMessage)
                 ? ForwardReplyToCustomer::dispatch($event)
                 : ReplyToMember::dispatch($event, "[Reply to the message about order #{$repliedMessage->order?->order_number}] {$event->body}");
-        } elseif (($prompt = $ownerMenu->promptFor($event->interactive_reply_id, $event->body)) !== null) {
+        } elseif (($prompt = $ownerMenu->promptFor($event->interactive_reply_id, $event->body, $event->vendor)) !== null) {
             ReplyToMember::dispatch($event, $prompt);
         } elseif ($ownerMenu->isGreeting($event->body)) {
             SendOwnerMenu::dispatch($event);

@@ -52,7 +52,7 @@ class MenuReader implements Agent, HasStructuredOutput
 
         Rules:
         - Set is_menu to false if the image is not a catalogue with item names and prices; then return no sections.
-        - Keep the catalogue's own collection headings and order, written in Title Case. If there are no headings, use one section named "{$copy['catalog']}".
+        - Keep the catalogue's own collection headings and order, written in Title Case. If there are no headings, use one section named "{$copy['manage']}".
         - Copy item names as printed, in normal Title Case. Fix only obvious spelling mistakes.
         - price_rupees is the selling price as a number. Skip an item that has no price.
         - An item with several prices for sizes becomes one item per price, with the size in brackets, e.g. "Cotton Kurti (M)".

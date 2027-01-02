@@ -16,6 +16,8 @@ class MenuPhotoDraft
 {
     public const CONFIRM = '✅ Menu add karo';
 
+    public const CONFIRM_PRODUCT = '✅ Product add karo';
+
     public const DISCARD = '❌ Rehne do';
 
     private const HOURS_KEPT = 6;
@@ -36,7 +38,7 @@ class MenuPhotoDraft
         $text = mb_strtolower(trim((string) preg_replace('/[^\p{L}\p{N} ]/u', '', (string) $text)));
 
         return match ($text) {
-            'menu add karo' => self::CONFIRM,
+            'menu add karo', 'product add karo' => self::CONFIRM,
             'rehne do' => self::DISCARD,
             default => null,
         };
@@ -76,7 +78,7 @@ class MenuPhotoDraft
      * @param  list<string>  $propertyKeys
      * @return list<array<string, mixed>>
      */
-    public function sectionsFrom(array $menu, array $propertyKeys): array
+    public function sectionsFrom(array $menu, array $propertyKeys, string $fallbackSection = 'Menu'): array
     {
         $sections = [];
 
@@ -103,7 +105,7 @@ class MenuPhotoDraft
             }
 
             if ($items !== []) {
-                $sections[] = ['section' => Str::limit(trim((string) ($section['section'] ?? '')) ?: 'Menu', 100, ''), 'items' => $items];
+                $sections[] = ['section' => Str::limit(trim((string) ($section['section'] ?? '')) ?: $fallbackSection, 100, ''), 'items' => $items];
             }
         }
 
@@ -114,22 +116,24 @@ class MenuPhotoDraft
      * The dish-by-dish preview, then the confirm buttons; one message when it fits.
      *
      * @param  list<array<string, mixed>>  $draft
+     * @param  array{manage: string, manage_lower: string, confirm_add: string, price_example: string}  $copy
      * @return array{preview: ?string, buttons: InteractiveMessage}
      */
-    public function messages(array $draft): array
+    public function messages(array $draft, array $copy): array
     {
         $itemCount = $this->itemCount($draft);
         $sectionCount = count($draft);
-        $preview = $this->preview($draft);
+        $preview = $this->preview($draft, $copy);
+        $confirmLabel = trim((string) preg_replace('/[^\p{L}\p{N} ]/u', '', $copy['confirm_add']));
         $prompt = "📋 *{$itemCount} items, {$sectionCount} sections* mile.\n"
-            ."Sab sahi hai to *Menu add karo* dabaiye. Menu ke aur pages hain to unki photo bhejiye, items isi list mein jud jayenge.\n"
-            .'Price galat ho to add karne ke baad likhiye, jaise: *Veg Poha 130 karo*.';
+            ."Sab sahi hai to *{$confirmLabel}* dabaiye. {$copy['manage']} ke aur pages hain to unki photo bhejiye, items isi list mein jud jayenge.\n"
+            ."Price galat ho to add karne ke baad likhiye, jaise: *{$copy['price_example']}*.";
 
         if (mb_strlen($preview."\n\n".$prompt) <= self::MAX_BODY_LENGTH) {
-            return ['preview' => null, 'buttons' => InteractiveMessage::buttons($preview."\n\n".$prompt, [self::CONFIRM, self::DISCARD])];
+            return ['preview' => null, 'buttons' => InteractiveMessage::buttons($preview."\n\n".$prompt, [$copy['confirm_add'], self::DISCARD])];
         }
 
-        return ['preview' => $preview, 'buttons' => InteractiveMessage::buttons($prompt, [self::CONFIRM, self::DISCARD])];
+        return ['preview' => $preview, 'buttons' => InteractiveMessage::buttons($prompt, [$copy['confirm_add'], self::DISCARD])];
     }
 
     /**
@@ -142,10 +146,11 @@ class MenuPhotoDraft
 
     /**
      * @param  list<array<string, mixed>>  $draft
+     * @param  array{manage_lower: string}  $copy
      */
-    private function preview(array $draft): string
+    private function preview(array $draft, array $copy): string
     {
-        $lines = ['🧾 *Photo se mila menu*'];
+        $lines = ["🧾 *Photo se mila {$copy['manage_lower']}*"];
         $shown = 0;
 
         foreach ($draft as $section) {
